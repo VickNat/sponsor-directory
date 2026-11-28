@@ -1,0 +1,48 @@
+# Backend tests on every push and PR, on SQLite and on Postgres (production runs Postgres).
+# The frontend is built and checked by Vercel on each deploy.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sponsors_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          working-directory: backend
+
+      - name: Install
+        run: uv sync --frozen
+
+      - name: Tests (SQLite)
+        run: uv run --no-sync pytest
+
+      - name: Tests (Postgres)
+        env:
+          TEST_POSTGRES_URL: postgresql+psycopg://postgres:postgres@localhost:5432/sponsors_test
+        run: uv run --no-sync pytest

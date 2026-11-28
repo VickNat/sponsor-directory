@@ -135,8 +135,6 @@ def _run(
         _health_check(counts.rows, prev_rows, ratio, force)
         _detect_changes(data, src.key, run_id, ts, baseline, counts)
         data.commit()
-        if data.get_bind().dialect.name == "sqlite":
-            data.execute(text("PRAGMA optimize"))  # refresh planner statistics after bulk changes
     except Exception as exc:
         data.rollback()
         log.error("ingest %s: run %d failed, data unchanged: %s", src.key, run_id, exc)
@@ -149,6 +147,7 @@ def _run(
         data.close()
         _active_run_id = None
 
+    _post_commit_maintenance(factory)
     run = _finish_run(factory, run_id, src, counts)
     log.info(
         "ingest %s: run %d ok in %.1fs: %d rows; companies %s; licences %s",
@@ -231,6 +230,27 @@ def _finish_run(
         s.refresh(run)
         s.expunge(run)
         return run
+
+
+def _post_commit_maintenance(factory: sessionmaker[Session]) -> None:
+    """Housekeeping after a committed run. Never fails the run: the data is already in.
+
+    Postgres: every refresh rewrites last_seen on every row, leaving ~one dead version per row.
+    VACUUM makes that space reusable straight away, while the compute is awake (a scale-to-zero
+    database like Neon may sleep before autovacuum gets to it), so the database stays its size
+    instead of growing daily towards a free-tier storage cap. SQLite: refresh planner stats.
+    """
+    with factory() as s:
+        bind = s.get_bind()
+    try:
+        with bind.connect() as conn:
+            if bind.dialect.name == "postgresql":
+                conn = conn.execution_options(isolation_level="AUTOCOMMIT")  # VACUUM can't run in a tx
+                conn.execute(text("VACUUM (ANALYZE) companies, licences"))
+            elif bind.dialect.name == "sqlite":
+                conn.execute(text("PRAGMA optimize"))
+    except Exception:
+        log.warning("post-ingest maintenance failed (data is committed)", exc_info=True)
 
 
 def _health_check(rows: int, prev_rows: int | None, ratio: float, force: bool) -> None:

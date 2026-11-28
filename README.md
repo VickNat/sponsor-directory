@@ -25,6 +25,31 @@ cd frontend && pnpm install && pnpm dev
 Then open http://localhost:3000. On first start the API loads the UK register in the background
 (1–3 minutes depending on GOV.UK), so the directory fills in once that finishes.
 
+## Deployment (free tiers)
+
+| Piece | Where | Notes |
+|---|---|---|
+| Frontend | Vercel project, Root Directory `frontend` | env `API_URL` = the API project's URL |
+| API | Vercel project, Root Directory `backend` | FastAPI on Vercel's Python runtime; env `DATABASE_URL` = Neon **pooled** connection string |
+| Database | Neon Postgres (London, `aws-eu-west-2`) | free plan: 1 GB; this data uses about 200 MB |
+| Daily refresh | GitHub Actions, `.github/workflows/refresh.yml` | 06:00 UTC plus manual "Run workflow"; repo secret `DATABASE_URL` = Neon **direct** connection string |
+| CI | GitHub Actions, `.github/workflows/ci.yml` | backend tests on SQLite and Postgres |
+
+How it behaves on serverless:
+
+- On Vercel (`VERCEL=1`) the in-process scheduler and `POST /refresh` are off. Serverless functions
+  freeze between requests, so the GitHub workflow runs migrations and ingestion instead.
+- Read endpoints send `Cache-Control: s-maxage=300` (`CACHE_MAX_AGE_SECONDS`), so Vercel's CDN
+  answers repeat requests and the database can stay asleep.
+- Postgres URLs can be pasted as the provider gives them (`postgres://` or `postgresql://`); they
+  are switched to the psycopg 3 driver automatically.
+- After each ingestion, Postgres runs `VACUUM (ANALYZE)`, and migration `0003` sets fillfactor 70.
+  Together they stop the daily all-row refresh from growing the database towards the free-tier cap.
+- Both Vercel projects pin the London region (`lhr1`) in their `vercel.json`, next to the database.
+  The frontend's `vercel.json` pins pnpm 12 to match `package.json`.
+- GitHub pauses scheduled workflows in public repos after 60 days without repo activity. If the
+  data stops updating, re-enable the workflow from the Actions tab.
+
 ## Frontend
 
 A single page with name search (debounced), country and visa-route filters, a paginated results

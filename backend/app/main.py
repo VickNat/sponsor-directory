@@ -9,13 +9,15 @@ Run a single worker process: each process would otherwise run its own scheduler.
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db import SessionLocal
+
+CACHEABLE_PATHS = frozenset({"/companies", "/stats", "/changes"})
 
 DESCRIPTION = (
     "Directory of companies **licensed to sponsor work visas**. "
@@ -72,6 +74,29 @@ def create_app(
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
+
+    cache_control = (
+        f"public, max-age=0, s-maxage={settings.cache_max_age_seconds}, stale-while-revalidate=86400"
+        if settings.cache_max_age_seconds > 0
+        else None
+    )
+
+    @app.middleware("http")
+    async def cdn_cache_headers(request: Request, call_next):
+        # Directory reads are identical for everyone and change daily: let the CDN (Vercel's
+        # edge) serve repeats. Browsers revalidate (max-age=0); ops endpoints are never cached.
+        response = await call_next(request)
+        if (
+            cache_control
+            and request.method == "GET"
+            and response.status_code == 200
+            and request.url.path in CACHEABLE_PATHS
+        ):
+            response.headers["Cache-Control"] = cache_control
+        elif request.url.path.startswith("/health"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
     app.include_router(router)
     return app
 

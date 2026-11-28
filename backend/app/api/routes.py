@@ -288,6 +288,12 @@ def trigger_refresh(
 ):
     """Start a refresh in the background. Poll GET /health/ingestion for the outcome."""
     settings = request.app.state.settings
+    if not settings.manual_refresh_enabled:
+        raise HTTPException(
+            501,
+            "Manual refresh is disabled on this deployment (serverless). The data refreshes "
+            "daily via a scheduled job; trigger that job instead.",
+        )
     if settings.refresh_token and not hmac.compare_digest(
         (x_refresh_token or "").encode(), settings.refresh_token.encode()
     ):

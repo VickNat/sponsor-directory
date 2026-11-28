@@ -1,9 +1,17 @@
+import os
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+def _not_serverless() -> bool:
+    """Vercel sets VERCEL=1. Serverless functions freeze between requests, so in-process
+    schedulers and background threads can't run there."""
+    return not os.environ.get("VERCEL")
 
 
 class Settings(BaseSettings):
@@ -11,7 +19,8 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
-    # SQLite by default; set e.g. postgresql+psycopg://user:pass@host/db for Postgres.
+    # SQLite by default. For Postgres (e.g. Neon) paste the provider's postgres:// or
+    # postgresql:// URL as-is; it is pointed at the psycopg 3 driver automatically.
     database_url: str = f"sqlite:///{BACKEND_DIR / 'data' / 'sponsors.db'}"
 
     http_user_agent: str = "sponsor-directory/0.1"
@@ -29,13 +38,28 @@ class Settings(BaseSettings):
 
     # Scheduler: refresh every source daily, and once on startup unless the data is fresh.
     # Run the API as a single process (one uvicorn worker) so only one scheduler exists.
-    scheduler_enabled: bool = True
+    # Off by default on Vercel, where a scheduled GitHub Actions job runs ingestion instead.
+    scheduler_enabled: bool = Field(default_factory=_not_serverless)
     refresh_hour_utc: int = 6
     refresh_minute_utc: int = 0
     refresh_on_startup: bool = True
     startup_refresh_min_age_hours: float = 12.0
+    # POST /refresh runs ingestion in a background thread: impossible on serverless.
+    manual_refresh_enabled: bool = Field(default_factory=_not_serverless)
     # If set, POST /refresh requires header "X-Refresh-Token: <value>".
     refresh_token: str | None = None
+
+    # CDN caching for read endpoints (s-maxage). The data changes once a day, so a few minutes of
+    # caching costs nothing in freshness and keeps a sleeping serverless database asleep. 0 = off.
+    cache_max_age_seconds: int = 300
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg3(cls, url: str) -> str:
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix):]
+        return url
 
 
 @lru_cache

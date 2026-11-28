@@ -10,11 +10,17 @@ from app.config import get_settings
 def make_engine(url: str | None = None) -> Engine:
     url = url or get_settings().database_url
     is_sqlite = url.startswith("sqlite")
-    engine = create_engine(
-        url,
+    if is_sqlite:
         # SQLite connections are used from the scheduler thread as well as request threads.
-        connect_args={"check_same_thread": False} if is_sqlite else {},
-    )
+        engine = create_engine(url, connect_args={"check_same_thread": False})
+    else:
+        engine = create_engine(
+            url,
+            # Serverless Postgres (Neon) drops idle connections when its compute sleeps:
+            # check each pooled connection before use and recycle old ones.
+            pool_pre_ping=True,
+            pool_recycle=300,
+        )
     if is_sqlite:
 
         @event.listens_for(engine, "connect")

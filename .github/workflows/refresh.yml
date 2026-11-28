@@ -1,0 +1,48 @@
+# Daily refresh of the sponsor registers into the production database (Neon).
+# Needs the repository secret DATABASE_URL = Neon *direct* connection string (no "-pooler").
+# Run it by hand from the Actions tab ("Run workflow") for the first load or an ad-hoc refresh.
+# A failed run (download error, health check) fails the job, so GitHub emails you.
+name: Refresh register
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC daily
+  workflow_dispatch:
+
+concurrency:
+  group: refresh-register
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          working-directory: backend
+
+      - name: Check DATABASE_URL secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the DATABASE_URL repository secret (Neon direct connection string)."
+            exit 1
+          fi
+
+      - name: Install
+        run: uv sync --frozen --no-dev
+
+      - name: Apply migrations
+        run: uv run --no-sync alembic upgrade head
+
+      - name: Ingest UK register
+        run: uv run --no-sync python -m app.cli ingest uk
