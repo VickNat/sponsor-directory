@@ -7,7 +7,41 @@ v1 source: the UK Home Office [register of licensed sponsors (workers)](https://
 
 ```
 backend/    FastAPI + SQLAlchemy (SQLite now, Postgres-ready), Alembic migrations
-frontend/   Next.js App Router + TypeScript (checkpoint 5)
+frontend/   Next.js 16 App Router + TypeScript + Tailwind 4
+```
+
+## Quick start
+
+Run each in its own terminal:
+
+```bash
+cd backend && uv sync && uv run alembic upgrade head && uv run uvicorn app.main:app --port 8000
+```
+
+```bash
+cd frontend && pnpm install && pnpm dev
+```
+
+Then open http://localhost:3000. On first start the API loads the UK register in the background
+(1–3 minutes depending on GOV.UK), so the directory fills in once that finishes.
+
+## Frontend
+
+A single page with name search (debounced), country and visa-route filters, a paginated results
+table, and a header showing the total count, each register's last update, and additions/removals
+over the past 7 days. Filters live in the URL, so any view can be shared or bookmarked. Light and
+dark themes follow the OS, and the toggle in the header remembers your choice.
+
+All data is fetched server-side from the API (`API_URL`, default `http://127.0.0.1:8000`; see
+`frontend/.env.example`), so the browser never calls the API directly. The page uses Next 16
+Cache Components: the header, banner and footer are prerendered, and the live counts and results
+stream in.
+
+```bash
+cd frontend
+pnpm dev                 # http://localhost:3000
+pnpm lint
+pnpm build && pnpm start
 ```
 
 ## Backend

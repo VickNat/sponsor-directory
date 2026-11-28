@@ -21,3 +21,6 @@ next-env.d.ts
 
 # OS
 .DS_Store
+
+# Local dev-preview config (absolute paths)
+.claude/launch.json
