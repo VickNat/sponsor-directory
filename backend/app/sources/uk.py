@@ -2,8 +2,8 @@
 
 The CSV is republished most working days under a new URL, so the link is discovered on every run:
 first from the GOV.UK Content API (structured JSON listing the publication's attachments), then by
-scraping the publication page as a fallback. The file (~11 MB, ~140k rows) is streamed and parsed
-row by row.
+scraping the publication page as a fallback. The file (~11 MB, ~140k rows) is streamed to a temp
+file and then parsed row by row, so memory use stays flat.
 
 CSV columns: Organisation Name, Town/City, County, Type & Rating, Route. There is one row per
 (organisation, town, route); "Type & Rating" packs the tier and the rating together, e.g.
@@ -14,10 +14,14 @@ import csv
 import io
 import logging
 import re
+import tempfile
+import time
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
+from typing import IO
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -34,6 +38,9 @@ CONTENT_API_URL = f"https://www.gov.uk/api/content{PAGE_PATH}"
 
 # Only follow CSV links that point at GOV.UK's own hosts.
 ALLOWED_FILE_HOSTS = frozenset({"assets.publishing.service.gov.uk", "www.gov.uk"})
+
+# The real file is ~11 MB; anything wildly larger is not the register.
+MAX_DOWNLOAD_BYTES = 200 * 2**20
 
 # Header (as normalised by app.normalize.key) for each field we read.
 COLUMNS = {
@@ -138,30 +145,6 @@ def parse_register(
         )
 
 
-class _ByteIterReader(io.RawIOBase):
-    """Adapts an iterator of byte chunks to a readable file object, so that io.TextIOWrapper and
-    csv can stream it. csv needs real line endings to handle quoted fields that span lines, which
-    is why we don't split into lines ourselves."""
-
-    def __init__(self, chunks: Iterator[bytes]):
-        self._chunks = chunks
-        self._buf = b""
-
-    def readable(self) -> bool:
-        return True
-
-    def readinto(self, b) -> int:
-        while not self._buf:
-            try:
-                self._buf = next(self._chunks)
-            except StopIteration:
-                return 0
-        n = min(len(b), len(self._buf))
-        b[:n] = self._buf[:n]
-        self._buf = self._buf[n:]
-        return n
-
-
 def _check_file_url(url: str) -> str:
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in ALLOWED_FILE_HOSTS:
@@ -175,9 +158,12 @@ class UKSponsorRegister(RegisterSource):
     display_name = "UK register of licensed sponsors: workers"
     homepage_url = HOMEPAGE_URL
 
-    def __init__(self, client: httpx.Client | None = None):
+    def __init__(self, client: httpx.Client | None = None, local_file: str | Path | None = None):
+        """``local_file`` reads a downloaded copy of the register instead of fetching from
+        GOV.UK (used by the CLI's ``--file`` option to replay or edit a snapshot)."""
         super().__init__()
         self.stats = ParseStats()
+        self._local_file = Path(local_file) if local_file else None
         self._owns_client = client is None
         if client is None:
             settings = get_settings()
@@ -238,26 +224,51 @@ class UKSponsorRegister(RegisterSource):
 
     def fetch(self) -> Iterator[SponsorRecord]:
         self.stats = ParseStats()
+        if self._local_file is not None:
+            yield from self._fetch_local(self._local_file)
+            return
         self.snapshot = self.resolve()
         url = self.snapshot.file_url
         assert url is not None
+        # Stream to a temp file first, then parse from disk. Memory stays flat either way, but this
+        # way a slow or broken download fails before the caller has done any database work, and
+        # the caller's write transaction lasts seconds rather than the length of the download.
+        with tempfile.TemporaryFile() as tmp:
+            self._download(url, tmp)
+            tmp.seek(0)
+            text = io.TextIOWrapper(
+                tmp,
+                encoding="utf-8-sig",  # the file starts with a BOM
+                errors="replace",  # counted in stats.rows_with_decode_errors
+                newline="",  # let csv see the raw CRLFs
+            )
+            yield from parse_register(
+                text, source_url=self.homepage_url, country=self.country, stats=self.stats
+            )
+        if self.stats.rows_with_decode_errors:
+            log.warning("%d rows had undecodable bytes", self.stats.rows_with_decode_errors)
+
+    def _download(self, url: str, out: IO[bytes]) -> None:
+        started, size = time.perf_counter(), 0
         log.info("downloading %s", url)
         try:
             with self._client.stream("GET", url) as resp:
                 resp.raise_for_status()
-                text = io.TextIOWrapper(
-                    io.BufferedReader(_ByteIterReader(resp.iter_bytes()), buffer_size=64 * 1024),
-                    encoding="utf-8-sig",  # the file starts with a BOM
-                    errors="replace",  # counted in stats.rows_with_decode_errors
-                    newline="",  # let csv see the raw CRLFs
-                )
-                yield from parse_register(
-                    text, source_url=self.homepage_url, country=self.country, stats=self.stats
-                )
+                for chunk in resp.iter_bytes(chunk_size=64 * 1024):
+                    size += len(chunk)
+                    if size > MAX_DOWNLOAD_BYTES:
+                        raise SourceError(f"download exceeds {MAX_DOWNLOAD_BYTES // 2**20} MB: {url}")
+                    out.write(chunk)
         except httpx.HTTPError as exc:
             raise SourceError(f"download failed for {url}: {exc}") from exc
-        if self.stats.rows_with_decode_errors:
-            log.warning("%d rows had undecodable bytes", self.stats.rows_with_decode_errors)
+        log.info("downloaded %.1f MB in %.1fs", size / 2**20, time.perf_counter() - started)
+
+    def _fetch_local(self, path: Path) -> Iterator[SponsorRecord]:
+        self.snapshot = Snapshot(file_url=path.resolve().as_uri())
+        with path.open(encoding="utf-8-sig", errors="replace", newline="") as f:
+            yield from parse_register(
+                f, source_url=self.homepage_url, country=self.country, stats=self.stats
+            )
 
     def close(self) -> None:
         if self._owns_client:

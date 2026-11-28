@@ -55,9 +55,10 @@ class RegisterSource(ABC):
     _registry: ClassVar[dict[str, type["RegisterSource"]]] = {}
     _REQUIRED: ClassVar[tuple[str, ...]] = ("key", "country", "display_name", "homepage_url")
 
-    def __init_subclass__(cls, **kwargs):
+    def __init_subclass__(cls, register: bool = True, **kwargs):
+        """``class Foo(RegisterSource, register=False)`` opts out (e.g. sources used in tests)."""
         super().__init_subclass__(**kwargs)
-        if inspect.isabstract(cls):
+        if inspect.isabstract(cls) or not register:
             return
         missing = [attr for attr in cls._REQUIRED if not getattr(cls, attr, None)]
         if missing:

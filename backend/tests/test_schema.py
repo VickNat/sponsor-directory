@@ -1,31 +1,14 @@
 """The Alembic migration builds exactly the schema the models describe, and constraints hold."""
 
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pytest
-from alembic import command
 from alembic.autogenerate import compare_metadata
-from alembic.config import Config
 from alembic.migration import MigrationContext
-from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Base, Company, Licence, Status
-
-BACKEND = Path(__file__).resolve().parent.parent
-
-
-@pytest.fixture
-def migrated_engine(tmp_path):
-    url = f"sqlite:///{tmp_path / 'test.db'}"
-    cfg = Config(str(BACKEND / "alembic.ini"))
-    cfg.set_main_option("sqlalchemy.url", url)
-    command.upgrade(cfg, "head")
-    engine = create_engine(url)
-    yield engine
-    engine.dispose()
 
 
 def _company(**overrides) -> Company:

@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     http_user_agent: str = "sponsor-directory/0.1"
     http_timeout_seconds: float = 60.0
 
+    # Health check: a run that fetches fewer rows than this fraction of the last successful run
+    # is rejected (protects against truncated downloads marking half the register as removed).
+    ingest_min_row_ratio: float = 0.5
+    ingest_batch_size: int = 5000
+    # A run left in "running" state longer than this is assumed dead (crashed process).
+    ingest_stale_after_minutes: int = 30
+
 
 @lru_cache
 def get_settings() -> Settings:

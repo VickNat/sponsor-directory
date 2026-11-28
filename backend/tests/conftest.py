@@ -1,9 +1,15 @@
+import os
 from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
 
 from app.sources.base import RegisterSource
 
+BACKEND = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -19,3 +25,30 @@ def isolated_registry():
     yield
     RegisterSource._registry.clear()
     RegisterSource._registry.update(saved)
+
+
+@pytest.fixture
+def migrated_engine(tmp_path):
+    """A fresh database built by the real Alembic migrations.
+
+    SQLite file per test by default. Set TEST_POSTGRES_URL (e.g.
+    postgresql+psycopg://localhost:55432/sponsors_test) to run the same tests on Postgres; the
+    public schema of that database is wiped before each test.
+    """
+    url = os.environ.get("TEST_POSTGRES_URL") or f"sqlite:///{tmp_path / 'test.db'}"
+    if url.startswith("postgresql"):
+        reset = create_engine(url)
+        with reset.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
+        reset.dispose()
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "head")
+    engine = create_engine(url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session_factory(migrated_engine):
+    return sessionmaker(bind=migrated_engine, expire_on_commit=False)

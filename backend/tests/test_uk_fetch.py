@@ -101,3 +101,27 @@ def test_csv_url_serving_html_raises():
     })
     with pytest.raises(SourceError, match="header missing"):
         list(src.fetch())
+
+
+def test_broken_download_fails_before_any_record_is_yielded(uk_sample_bytes):
+    def flaky():
+        yield uk_sample_bytes[:200]  # enough for the header and a few complete rows
+        raise httpx.ReadError("connection reset")
+
+    src = _source({
+        CONTENT_API_URL: httpx.Response(200, json=_content_api_json()),
+        CSV_URL: lambda: httpx.Response(200, content=flaky()),
+    })
+    records = src.fetch()
+    with pytest.raises(SourceError, match="download failed"):
+        next(records)  # the whole file is downloaded before parsing starts
+
+
+def test_oversized_download_is_rejected(uk_sample_bytes, monkeypatch):
+    monkeypatch.setattr("app.sources.uk.MAX_DOWNLOAD_BYTES", 100)
+    src = _source({
+        CONTENT_API_URL: httpx.Response(200, json=_content_api_json()),
+        CSV_URL: lambda: httpx.Response(200, content=_chunks(uk_sample_bytes, 64)),
+    })
+    with pytest.raises(SourceError, match="exceeds"):
+        list(src.fetch())
