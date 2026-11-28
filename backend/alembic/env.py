@@ -5,6 +5,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.config import get_settings
 from app.models import Base
+from app.search import alembic_include_object
 
 config = context.config
 if config.config_file_name is not None:
@@ -24,6 +25,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         render_as_batch=True,
+        include_object=alembic_include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -41,6 +43,7 @@ def run_migrations_online() -> None:
             target_metadata=target_metadata,
             # SQLite can't ALTER most things in place; batch mode recreates tables when needed.
             render_as_batch=connection.dialect.name == "sqlite",
+            include_object=alembic_include_object,
         )
         with context.begin_transaction():
             context.run_migrations()

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Base, Company, Licence, Status
+from app.search import alembic_include_object
 
 
 def _company(**overrides) -> Company:
@@ -23,7 +24,8 @@ def _company(**overrides) -> Company:
 
 def test_migration_matches_models(migrated_engine):
     with migrated_engine.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+        ctx = MigrationContext.configure(conn, opts={"include_object": alembic_include_object})
+        diff = compare_metadata(ctx, Base.metadata)
     assert diff == []
 
 

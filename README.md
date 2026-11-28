@@ -38,6 +38,27 @@ TEST_POSTGRES_URL=postgresql+psycopg://user@localhost:5432/sponsors_test uv run 
 That wipes the `public` schema of the given database before each test, so point it at a
 throwaway database.
 
+### API
+
+```bash
+uv run uvicorn app.main:app --reload      # http://localhost:8000/docs for interactive docs
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /companies` | Directory listing. Filters: `q` (name substring), `country` (ISO code), `location` (city/region substring), `visa_route` (exact), `status` (`active` default, `removed`, `all`), `page`, `page_size` (max 100). Names starting with `q` sort first. |
+| `GET /stats` | Company and licence counts by status and country, plus active companies per visa route (also used for the route filter). Cached until the next successful ingestion. |
+| `GET /changes?since=YYYY-MM-DD` | Companies added (incl. re-added) and removed since a date (default: last 7 days). `entity=licence` shows routes added to or dropped from companies that stayed listed. |
+| `GET /health/ingestion` | Latest run and latest successful run per source. |
+| `GET /health` | Liveness check. |
+
+Search is index-backed: SQLite uses an FTS5 trigram table kept in sync by triggers, and Postgres
+uses `pg_trgm` GIN indexes (migration `0002`). Both give case-insensitive substring matching.
+Measured on the full UK register (127k companies) on SQLite, p95 response times range from 2 to
+56 ms; the slowest are very broad searches like `q=ltd` or 2-letter queries.
+
+CORS allows `http://localhost:3000` by default (`CORS_ORIGINS` env var, JSON list).
+
 ### Ingestion
 
 Each run streams the source into one transaction, stamped with the run's timestamp:

@@ -33,7 +33,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, case, func, literal, select, update
+from sqlalchemy import and_, case, func, literal, select, text, update
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.sql.expression import Insert
@@ -131,6 +131,8 @@ def _run(
         _health_check(counts.rows, prev_rows, ratio, force)
         _detect_changes(data, src.key, run_id, ts, baseline, counts)
         data.commit()
+        if data.get_bind().dialect.name == "sqlite":
+            data.execute(text("PRAGMA optimize"))  # refresh planner statistics after bulk changes
     except Exception as exc:
         data.rollback()
         log.error("ingest %s: run %d failed, data unchanged: %s", src.key, run_id, exc)

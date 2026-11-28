@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     # A run left in "running" state longer than this is assumed dead (crashed process).
     ingest_stale_after_minutes: int = 30
 
+    # Browser origins allowed to call the API (the Next.js frontend). JSON list in the env var.
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -133,6 +133,7 @@ class Company(Base):
         UniqueConstraint("country", "name_key", "city_key", name="uq_companies_identity"),
         Index("ix_companies_source_status", "source", "status"),
         Index("ix_companies_country_status", "country", "status"),
+        Index("ix_companies_status_name", "status", "name_key"),  # default listing order
         Index("ix_companies_first_seen", "first_seen"),
         Index("ix_companies_removed_at", "removed_at"),
     )
@@ -155,7 +156,8 @@ class Licence(Base):
 
     __table_args__ = (
         UniqueConstraint("company_id", "visa_route", name="uq_licences_company_route"),
-        Index("ix_licences_route_status", "visa_route", "status"),
+        # Covers "companies with an active licence on route X" without touching the table.
+        Index("ix_licences_route_status", "visa_route", "status", "company_id"),
     )
 
 
