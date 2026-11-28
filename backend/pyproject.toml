@@ -1,0 +1,24 @@
+[project]
+name = "sponsor-directory"
+version = "0.1.0"
+description = "Directory of companies licensed to sponsor work visas"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.13",
+    "httpx>=0.27",
+    "pydantic-settings>=2.4",
+    "sqlalchemy>=2.0.30",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "app/sources/uk.py"]
+pythonpath = ["."]
+addopts = "-q --doctest-modules"
