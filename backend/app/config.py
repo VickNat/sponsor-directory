@@ -27,6 +27,16 @@ class Settings(BaseSettings):
     # Browser origins allowed to call the API (the Next.js frontend). JSON list in the env var.
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
+    # Scheduler: refresh every source daily, and once on startup unless the data is fresh.
+    # Run the API as a single process (one uvicorn worker) so only one scheduler exists.
+    scheduler_enabled: bool = True
+    refresh_hour_utc: int = 6
+    refresh_minute_utc: int = 0
+    refresh_on_startup: bool = True
+    startup_refresh_min_age_hours: float = 12.0
+    # If set, POST /refresh requires header "X-Refresh-Token: <value>".
+    refresh_token: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

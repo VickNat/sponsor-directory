@@ -51,6 +51,7 @@ uv run uvicorn app.main:app --reload      # http://localhost:8000/docs for inter
 | `GET /changes?since=YYYY-MM-DD` | Companies added (incl. re-added) and removed since a date (default: last 7 days). `entity=licence` shows routes added to or dropped from companies that stayed listed. |
 | `GET /health/ingestion` | Latest run and latest successful run per source. |
 | `GET /health` | Liveness check. |
+| `POST /refresh[?source=uk]` | Start a refresh in the background (`202`). Returns `409` if one is already running, and `401` without the right `X-Refresh-Token` when `REFRESH_TOKEN` is set. |
 
 Search is index-backed: SQLite uses an FTS5 trigram table kept in sync by triggers, and Postgres
 uses `pg_trgm` GIN indexes (migration `0002`). Both give case-insensitive substring matching.
@@ -58,6 +59,17 @@ Measured on the full UK register (127k companies) on SQLite, p95 response times 
 56 ms; the slowest are very broad searches like `q=ltd` or 2-letter queries.
 
 CORS allows `http://localhost:3000` by default (`CORS_ORIGINS` env var, JSON list).
+
+### Scheduler
+
+The API process runs APScheduler. It refreshes every source daily at 06:00 UTC
+(`REFRESH_HOUR_UTC` / `REFRESH_MINUTE_UTC`), and once at startup unless the last successful run is
+under 12 hours old (`STARTUP_REFRESH_MIN_AGE_HOURS`). Refreshes run in the background and never
+overlap. `GET /health/ingestion` shows the next scheduled refresh.
+
+If the server stops mid-refresh, the run is marked `failed` ("interrupted"), and the same happens
+on Ctrl+C in the CLI. Set `SCHEDULER_ENABLED=false` to turn the scheduler off. Run the API as a
+**single process** (one uvicorn worker): each process would start its own scheduler.
 
 ### Ingestion
 

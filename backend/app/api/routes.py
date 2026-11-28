@@ -1,14 +1,14 @@
+import hmac
 import math
 from collections.abc import Iterator
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.api import schemas
-from app.db import SessionLocal
 from app.models import (
     ChangeEntity,
     ChangeEvent,
@@ -20,14 +20,15 @@ from app.models import (
     Status,
     utcnow,
 )
+from app import scheduler as refresh
 from app.search import prefix_rank, text_filters
 from app.sources import available_sources
 
 router = APIRouter()
 
 
-def get_session() -> Iterator[Session]:
-    with SessionLocal() as session:
+def get_session(request: Request) -> Iterator[Session]:
+    with request.app.state.session_factory() as session:
         yield session
 
 
@@ -242,7 +243,7 @@ def changes(
 
 
 @router.get("/health/ingestion", response_model=schemas.IngestionHealthOut, tags=["ops"])
-def ingestion_health(session: SessionDep):
+def ingestion_health(session: SessionDep, request: Request):
     out = []
     for key, cls in sorted(available_sources().items()):
         def latest(*extra):
@@ -267,7 +268,49 @@ def ingestion_health(session: SessionDep):
                 last_success=schemas.RunOut.model_validate(last_success) if last_success else None,
             )
         )
-    return schemas.IngestionHealthOut(sources=out)
+    scheduler = request.app.state.scheduler
+    job = scheduler.get_job("daily-refresh") if scheduler is not None else None
+    return schemas.IngestionHealthOut(
+        sources=out,
+        scheduler=schemas.SchedulerOut(
+            enabled=scheduler is not None and scheduler.running,
+            next_refresh_at=job.next_run_time if job is not None else None,
+        ),
+    )
+
+
+@router.post("/refresh", status_code=202, response_model=schemas.RefreshOut, tags=["ops"])
+def trigger_refresh(
+    session: SessionDep,
+    request: Request,
+    source: Annotated[str | None, Query(description="Source key; default: all sources")] = None,
+    x_refresh_token: Annotated[str | None, Header()] = None,
+):
+    """Start a refresh in the background. Poll GET /health/ingestion for the outcome."""
+    settings = request.app.state.settings
+    if settings.refresh_token and not hmac.compare_digest(
+        (x_refresh_token or "").encode(), settings.refresh_token.encode()
+    ):
+        raise HTTPException(401, "missing or invalid X-Refresh-Token")
+    sources = available_sources()
+    if source is not None and source not in sources:
+        raise HTTPException(404, f"unknown source {source!r}; available: {', '.join(sorted(sources))}")
+    keys = [source] if source else sorted(sources)
+
+    # A run may be in flight in another process (e.g. the CLI); ingestion would refuse it anyway.
+    stale_before = utcnow() - timedelta(minutes=settings.ingest_stale_after_minutes)
+    running = session.scalar(
+        select(IngestionRun)
+        .where(IngestionRun.status == RunStatus.running, IngestionRun.started_at > stale_before)
+        .limit(1)
+    )
+    if running is not None:
+        raise HTTPException(409, f"run {running.id} ({running.source}) is already in progress")
+    try:
+        refresh.start_manual_refresh(keys)
+    except refresh.RefreshBusy as exc:
+        raise HTTPException(409, str(exc)) from None
+    return schemas.RefreshOut(status="started", sources=keys, poll="/health/ingestion")
 
 
 @router.get("/health", tags=["ops"])

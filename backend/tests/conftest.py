@@ -1,13 +1,18 @@
 import os
-from pathlib import Path
 
-import pytest
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker
+# Before any app import: tests must never start the real scheduler or touch backend/data/.
+os.environ["SCHEDULER_ENABLED"] = "false"
+os.environ["DATABASE_URL"] = "sqlite://"
 
-from app.sources.base import RegisterSource
+from pathlib import Path  # noqa: E402
+
+import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy.orm import sessionmaker  # noqa: E402
+
+from app.sources.base import RegisterSource  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).parent / "fixtures"

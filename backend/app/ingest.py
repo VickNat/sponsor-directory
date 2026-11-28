@@ -62,6 +62,8 @@ E = ChangeEvent.__table__
 
 # One ingestion at a time, across sources: SQLite allows a single writer, and runs are short.
 _lock = threading.Lock()
+# The run this process is executing, if any (lets a shutting-down server close it out).
+_active_run_id: int | None = None
 
 
 class IngestionInProgress(RuntimeError):
@@ -119,7 +121,9 @@ def _run(
     ratio: float,
     batch_size: int,
 ) -> IngestionRun:
+    global _active_run_id
     run_id, prev_rows = _start_run(factory, src.key, ts)
+    _active_run_id = run_id
     baseline = prev_rows is None
     counts = RunCounts()
     started = time.perf_counter()
@@ -137,8 +141,13 @@ def _run(
         data.rollback()
         log.error("ingest %s: run %d failed, data unchanged: %s", src.key, run_id, exc)
         return _finish_run(factory, run_id, src, counts, error=f"{type(exc).__name__}: {exc}")
+    except BaseException as exc:  # Ctrl+C / SystemExit: record it, then let it propagate
+        data.rollback()
+        _finish_run(factory, run_id, src, counts, error=f"interrupted: {type(exc).__name__}")
+        raise
     finally:
         data.close()
+        _active_run_id = None
 
     run = _finish_run(factory, run_id, src, counts)
     log.info(
@@ -149,6 +158,26 @@ def _run(
 
 
 # -- run bookkeeping -----------------------------------------------------------------------------
+
+
+def mark_active_run_interrupted(factory: sessionmaker[Session], reason: str) -> int | None:
+    """Close out this process's in-flight run as failed (e.g. the API is shutting down).
+
+    The run's data transaction dies with the process and rolls back, so marking it failed is
+    accurate, and it stops the leftover ``running`` row from blocking refreshes until it goes stale.
+    """
+    run_id = _active_run_id
+    if run_id is None:
+        return None
+    with factory() as s:
+        s.execute(
+            update(IngestionRun)
+            .where(IngestionRun.id == run_id, IngestionRun.status == RunStatus.running)
+            .values(status=RunStatus.failed, finished_at=utcnow(), error=reason)
+        )
+        s.commit()
+    log.warning("run %d marked failed: %s", run_id, reason)
+    return run_id
 
 
 def _start_run(factory: sessionmaker[Session], source_key: str, ts: datetime) -> tuple[int, int | None]:

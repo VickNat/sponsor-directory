@@ -122,5 +122,17 @@ class SourceHealth(BaseModel):
     last_success: RunOut | None
 
 
+class SchedulerOut(BaseModel):
+    enabled: bool
+    next_refresh_at: datetime | None
+
+
 class IngestionHealthOut(BaseModel):
     sources: list[SourceHealth]
+    scheduler: SchedulerOut
+
+
+class RefreshOut(BaseModel):
+    status: str
+    sources: list[str]
+    poll: str

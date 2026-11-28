@@ -264,3 +264,18 @@ def test_uk_fixture_end_to_end(session_factory, db, tmp_path, uk_sample_bytes):
     assert db.scalar(select(func.count()).select_from(Licence)) == 11
     globex = db.scalars(select(Company).where(Company.name == "Globex Corporation", Company.city == "London")).one()
     assert len(globex.licences) == 2
+
+
+def test_keyboard_interrupt_is_recorded_and_reraised(session_factory, db):
+    class Interrupting(ListSource, register=False):
+        def fetch(self):
+            yield from self.records[:2]
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        ingest(Interrupting(BASE), session_factory=session_factory, now=day(0), batch_size=1)
+    db.expire_all()
+    [run] = db.scalars(select(IngestionRun)).all()
+    assert run.status is RunStatus.failed and run.error == "interrupted: KeyboardInterrupt"
+    assert db.scalar(select(func.count()).select_from(Company)) == 0
+    assert ingest_mod._active_run_id is None
