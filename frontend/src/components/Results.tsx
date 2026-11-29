@@ -1,15 +1,17 @@
 import Link from "next/link";
 
-import { ApiError, api, PAGE_SIZE, type Company, type Filters } from "@/lib/api";
-import { countryName, filtersToQuery, formatNumber, sourceLabel } from "@/lib/format";
+import { CountryBadges, ListBadges } from "@/components/Badges";
+import { ApiError, api, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
+import { countryName, filtersToQuery, formatNumber } from "@/lib/format";
 
-function location(c: Company): string {
-  return [c.city, c.region].filter(Boolean).join(", ") || "—";
-}
+const MAX_ROUTES = 2;
 
-function ratings(c: Company): string {
-  const unique = [...new Set(c.licences.map((l) => l.rating).filter(Boolean))];
-  return unique.join(", ") || "—";
+function place(c: CompanySummary): string {
+  if (c.locations.length) {
+    const more = c.locations.length > 2 ? ` +${c.locations.length - 2}` : "";
+    return c.locations.slice(0, 2).join(", ") + more;
+  }
+  return c.hq_country ? `HQ ${countryName(c.hq_country)}` : "—";
 }
 
 export async function Results({ filters }: { filters: Filters }) {
@@ -23,9 +25,9 @@ export async function Results({ filters }: { filters: Filters }) {
   if (data.total === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border px-6 py-14 text-center">
-        <p className="font-medium text-fg">No licensed sponsors match these filters.</p>
+        <p className="font-medium text-fg">No sponsoring companies match these filters.</p>
         <p className="mt-1 text-sm text-muted">
-          Try a shorter name, another spelling, or clear the visa route filter.
+          Try a shorter name or another spelling, or remove a country or filter.
         </p>
       </div>
     );
@@ -33,6 +35,7 @@ export async function Results({ filters }: { filters: Filters }) {
 
   const first = (data.page - 1) * PAGE_SIZE + 1;
   const last = Math.min(data.page * PAGE_SIZE, data.total);
+  const fy = data.us_year ? `FY${data.us_year}` : "latest year";
 
   return (
     <section aria-labelledby="results-heading">
@@ -40,7 +43,7 @@ export async function Results({ filters }: { filters: Filters }) {
         {data.items.length > 0 ? (
           <>
             Showing <span className="tabular-nums text-fg">{formatNumber(first)}–{formatNumber(last)}</span> of{" "}
-            <span className="tabular-nums text-fg">{formatNumber(data.total)}</span> licensed sponsors
+            <span className="tabular-nums text-fg">{formatNumber(data.total)}</span> companies
           </>
         ) : (
           <>No results on this page.</>
@@ -49,56 +52,70 @@ export async function Results({ filters }: { filters: Filters }) {
 
       <div className="overflow-hidden rounded-lg border border-border bg-surface">
         <table className="w-full table-fixed border-collapse text-left text-sm">
-          <caption className="sr-only">Companies licensed to sponsor work visas</caption>
+          <caption className="sr-only">Companies that can sponsor work visas</caption>
           <thead className="border-b border-border bg-subtle text-xs uppercase tracking-wide text-muted">
             <tr>
               <th scope="col" className="px-4 py-2.5 font-medium">Company</th>
-              <th scope="col" className="hidden w-[18%] px-4 py-2.5 font-medium md:table-cell">Location</th>
-              <th scope="col" className="hidden w-[14%] px-4 py-2.5 font-medium lg:table-cell">Country</th>
-              <th scope="col" className="w-[40%] px-4 py-2.5 font-medium sm:w-[34%] lg:w-[31%]">Visa route</th>
-              <th scope="col" className="hidden w-[7%] px-4 py-2.5 font-medium sm:table-cell">Rating</th>
-              <th scope="col" className="hidden w-[9%] px-4 py-2.5 font-medium sm:table-cell">Source</th>
+              <th scope="col" className="hidden w-[17%] px-4 py-2.5 font-medium lg:table-cell">Location</th>
+              <th scope="col" className="w-[30%] px-4 py-2.5 font-medium sm:w-[17%]">Sponsors in</th>
+              <th scope="col" className="hidden w-[28%] px-4 py-2.5 font-medium md:table-cell">Visa routes</th>
+              <th scope="col" className="hidden w-[13%] px-4 py-2.5 text-right font-medium sm:table-cell" title={`US new-hire H-1B approvals in ${fy}`}>
+                US hires <span className="normal-case">{data.us_year ? `FY${String(data.us_year).slice(2)}` : ""}</span>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {data.items.map((c) => (
               <tr key={c.id} className="align-top hover:bg-subtle/60">
                 <td className="px-4 py-3">
-                  <div className="break-words font-medium text-fg">{c.name}</div>
-                  {/* Narrow screens: location / country move under the name as their columns hide. */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Link
+                      href={`/companies/${c.id}`}
+                      className="break-words font-medium text-fg underline-offset-4 hover:text-accent hover:underline"
+                    >
+                      {c.name}
+                    </Link>
+                    <ListBadges lists={c.lists} />
+                  </div>
+                  {/* Narrow screens: the hidden columns move under the name. */}
                   <div className="mt-0.5 text-xs text-muted lg:hidden">
-                    <span className="md:hidden">{location(c)} · </span>
-                    {countryName(c.country)}
+                    {place(c)}
+                    {c.us && (
+                      <span className="sm:hidden">
+                        {" · "}
+                        {formatNumber(c.us.approvals_new)} US new hires {fy}
+                      </span>
+                    )}
                   </div>
                 </td>
-                <td className="hidden px-4 py-3 text-muted md:table-cell">{location(c)}</td>
-                <td className="hidden whitespace-nowrap px-4 py-3 text-muted lg:table-cell">{countryName(c.country)}</td>
+                <td className="hidden px-4 py-3 text-muted lg:table-cell">{place(c)}</td>
                 <td className="px-4 py-3">
-                  <ul className="flex flex-wrap gap-1.5">
-                    {c.licences.map((l) => (
-                      <li
-                        key={l.visa_route}
-                        title={[l.tier, l.rating && `rating ${l.rating}`].filter(Boolean).join(" · ")}
-                        className="rounded border border-border bg-subtle px-1.5 py-0.5 text-xs text-fg"
-                      >
-                        {l.visa_route}
-                      </li>
-                    ))}
-                  </ul>
+                  <CountryBadges countries={c.countries} />
                 </td>
-                <td className="hidden px-4 py-3 tabular-nums text-muted sm:table-cell">{ratings(c)}</td>
-                <td className="hidden px-4 py-3 sm:table-cell">
-                  <a
-                    href={c.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs font-medium text-accent underline-offset-4 hover:underline"
-                    title="Official register this listing comes from"
-                  >
-                    {sourceLabel(c.source_url)}
-                    <span aria-hidden="true"> ↗</span>
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
+                <td className="hidden px-4 py-3 md:table-cell">
+                  {c.routes.length ? (
+                    <ul className="flex flex-wrap gap-1.5">
+                      {c.routes.slice(0, MAX_ROUTES).map((r) => (
+                        <li key={r} className="rounded border border-border bg-subtle px-1.5 py-0.5 text-xs text-fg">
+                          {r}
+                        </li>
+                      ))}
+                      {c.routes.length > MAX_ROUTES && (
+                        <li className="px-1 py-0.5 text-xs text-muted" title={c.routes.slice(MAX_ROUTES).join(", ")}>
+                          +{c.routes.length - MAX_ROUTES} more
+                        </li>
+                      )}
+                    </ul>
+                  ) : (
+                    <span className="text-xs text-muted">{c.countries.includes("US") ? "H-1B (US)" : "—"}</span>
+                  )}
+                </td>
+                <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">
+                  {c.us ? (
+                    <span className={c.us.approvals_new ? "text-fg" : "text-muted"}>{formatNumber(c.us.approvals_new)}</span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
                 </td>
               </tr>
             ))}
@@ -138,10 +155,10 @@ function Pagination({ filters, page, pages }: { filters: Filters; page: number; 
   );
 }
 
-export function ErrorPanel({ message }: { message: string }) {
+export function ErrorPanel({ message, title = "Couldn’t load the directory" }: { message: string; title?: string }) {
   return (
     <div role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-5 py-4 text-sm">
-      <p className="font-medium text-danger">Couldn’t load the directory</p>
+      <p className="font-medium text-danger">{title}</p>
       <p className="mt-1 text-muted">{message}</p>
     </div>
   );

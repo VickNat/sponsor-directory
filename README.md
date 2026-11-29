@@ -52,10 +52,22 @@ How it behaves on serverless:
 
 ## Frontend
 
-A single page with name search (debounced), country and visa-route filters, a paginated results
-table, and a header showing the total count, each register's last update, and additions/removals
-over the past 7 days. Filters live in the URL, so any view can be shared or bookmarked. Light and
-dark themes follow the OS, and the toggle in the header remembers your choice.
+Two pages:
+
+- **Directory (`/`):** companies merged across countries, with name search (debounced; also
+  matches other names and USCIS filing names), "sponsors in" country toggles (pick several for
+  companies that sponsor in all of them), visa route, Tech and S&P 500 toggles, a minimum of US
+  new-hire H-1B approvals, and sorting by best match, name or US approvals. Each row shows where
+  the company sponsors, its routes and its latest US new hires. The header shows the company count,
+  each register's last update and register additions/removals over the past 7 days.
+- **Company (`/companies/{id}`):** what each source says per country (routes, rating, locations,
+  company numbers, a link to the official register), US H-1B volumes with the names the company
+  files under, a chart of new-hire approvals by fiscal year (with the numbers in a table), and the
+  register entries merged into the company. Website and careers links show once they are curated.
+
+Filters live in the URL, so any view can be shared or bookmarked. Light and dark themes follow
+the OS, and the toggle in the header remembers your choice. The chart is plain server-rendered
+HTML (no chart library) in colours validated for both themes.
 
 All data is fetched server-side from the API (`API_URL`, default `http://127.0.0.1:8000`; see
 `frontend/.env.example`), so the browser never calls the API directly. The page uses Next 16

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ErrorPanel, Results, ResultsSkeleton } from "@/components/Results";
 import { FilterBar } from "@/components/FilterBar";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { api, ApiError, type Changes, type IngestionHealth, type SourceHealth, type Stats } from "@/lib/api";
+import { api, ApiError, type Changes, type CompanyListPage, type IngestionHealth, type SourceHealth } from "@/lib/api";
 import { countryName, formatDate, formatNumber, isoDateDaysAgo, parseFilters } from "@/lib/format";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -17,7 +17,7 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
       <header className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">Visa Sponsor Directory</h1>
-          <p className="mt-1 text-sm text-muted">Companies licensed to sponsor work visas, from official government registers.</p>
+          <p className="mt-1 text-sm text-muted">Companies that sponsor work visas in the UK, the Netherlands, Denmark and the US, from official government data.</p>
         </div>
         <ThemeToggle />
       </header>
@@ -32,7 +32,7 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
           <path d="M12 16v-4M12 8h.01" />
         </svg>
         <span>
-          <strong className="font-semibold">A sponsor directory, not a job board.</strong> A listing means the company holds a licence to sponsor work visas, not that it is hiring.
+          <strong className="font-semibold">A sponsor directory, not a job board.</strong> A listing means a government register lists the company as a visa sponsor, or USCIS approved H-1B petitions it filed. It doesn’t mean the company is hiring.
         </span>
       </p>
 
@@ -41,7 +41,7 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
       </Suspense>
 
       <footer className="mt-12 border-t border-border pt-4 text-xs text-muted">
-        Data from official registers, refreshed daily. Always confirm a company’s licence on the official register before relying on it.
+        Data from the UK, Dutch and Danish sponsor registers (refreshed daily) and the USCIS H-1B Employer Data Hub. Always confirm a company’s status with the official source before relying on it.
       </footer>
     </div>
   );
@@ -49,16 +49,16 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
 
 async function Directory({ searchParams }: { searchParams: SearchParams }) {
   const filters = parseFilters(await searchParams);
-  let stats: Stats;
-  try {
-    stats = await api.stats();
-  } catch (e) {
+  const [stats, overview] = await Promise.allSettled([api.stats(), api.overview()]);
+  if (stats.status === "rejected") {
+    const e = stats.reason;
     return <ErrorPanel message={e instanceof ApiError ? e.message : "The API is unavailable."} />;
   }
+  const usYear = overview.status === "fulfilled" ? overview.value.us_year : null;
   return (
     <>
       <div className="mb-5">
-        <FilterBar filters={filters} stats={stats} />
+        <FilterBar filters={filters} stats={stats.value} usYear={usYear} />
       </div>
       <Suspense key={JSON.stringify(filters)} fallback={<ResultsSkeleton />}>
         <Results filters={filters} />
@@ -70,14 +70,14 @@ async function Directory({ searchParams }: { searchParams: SearchParams }) {
 async function LiveHeaderStats() {
   await connection(); // request time: the current date below must not be read during prerender
   const weekAgo = isoDateDaysAgo(7);
-  const [stats, health, changes] = await Promise.allSettled([
-    api.stats(),
+  const [overview, health, changes] = await Promise.allSettled([
+    api.overview(),
     api.health(),
     api.changesSince(weekAgo),
   ]);
   return (
     <HeaderStats
-      stats={stats.status === "fulfilled" ? stats.value : null}
+      overview={overview.status === "fulfilled" ? overview.value : null}
       health={health.status === "fulfilled" ? health.value : null}
       changes={changes.status === "fulfilled" ? changes.value : null}
     />
@@ -98,19 +98,19 @@ function HeaderStatsSkeleton() {
 }
 
 function HeaderStats({
-  stats,
+  overview,
   health,
   changes,
 }: {
-  stats: Stats | null;
+  overview: CompanyListPage | null;
   health: IngestionHealth | null;
   changes: Changes | null;
 }) {
-  if (!stats && !health) return null;
+  if (!overview && !health) return null;
   return (
     <dl className="mb-5 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3">
-      <Stat label="Licensed sponsors">
-        {stats ? <span className="tabular-nums">{formatNumber(stats.companies.active)}</span> : "—"}
+      <Stat label="Sponsoring companies">
+        {overview ? <span className="tabular-nums">{formatNumber(overview.total)}</span> : "—"}
       </Stat>
       <Stat label="Register updated">
         {health?.sources.length ? (
@@ -123,7 +123,7 @@ function HeaderStats({
           "—"
         )}
       </Stat>
-      <Stat label="Past 7 days">
+      <Stat label="Register changes, past 7 days">
         {changes ? (
           <span className="tabular-nums">
             <ChangeCount n={changes.counts.added} sign="+" tone="text-positive" />

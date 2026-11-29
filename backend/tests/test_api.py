@@ -143,6 +143,9 @@ def test_default_listing_is_sponsoring_companies_seeded_first(client):
     assert microsoft["us"]["approvals_new"] == 0
     globex = next(i for i in body["items"] if i["name"] == "Globex Corporation")
     assert globex["locations"] == ["Bristol", "London"]  # two sites, one company
+    assert globex["routes"] == [GBM, "Skilled Worker"]
+    assert google["routes"] == [GBM, NL_WORK, "Skilled Worker"]  # across registers
+    assert body["items"][0]["routes"] == []  # Apple: US only
     assert globex["us"] is None and globex["lists"] == [] and globex["is_tech"] is False
 
 
@@ -235,7 +238,7 @@ def test_status_filter(client):
         everyone = s.scalar(select(func.count()).select_from(CanonicalCompany))
     inactive = client.get("/companies", params={"status": "inactive", "q": "initech"}).json()
     [initech] = inactive["items"]
-    assert (initech["status"], initech["countries"]) == ("inactive", [])
+    assert (initech["status"], initech["countries"], initech["routes"]) == ("inactive", [], [])
     assert client.get("/companies", params={"status": "all"}).json()["total"] == everyone
     assert client.get("/companies", params={"status": "inactive"}).json()["total"] == everyone - 9
     assert client.get("/companies", params={"status": "removed"}).status_code == 422

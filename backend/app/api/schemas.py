@@ -140,6 +140,7 @@ class CompanySummary(BaseModel):
     status: str  # active: can sponsor somewhere now; inactive: no current sponsorship signal
     countries: list[str]  # where it can sponsor now (ISO codes)
     locations: list[str]  # register sites (UK towns), first few alphabetically
+    routes: list[str]  # current register routes (UK/NL/DK), alphabetical
     us: USVolume | None  # in the page's us_year
 
 

@@ -115,6 +115,11 @@ def _countries(c: CanonicalCompany) -> list[str]:
     return c.sponsor_countries.split(",") if c.sponsor_countries else []
 
 
+def _routes(signals: list[Signal]) -> list[str]:
+    return sorted({r for s in signals if s.source != US_SOURCE and s.can_sponsor
+                   for r in (s.details or {}).get("routes", [])})
+
+
 def _locations(signals: list[Signal]) -> list[str]:
     places = {p for s in signals if s.source != US_SOURCE for p in (s.details or {}).get("locations", [])}
     return sorted(places)[:MAX_LOCATIONS]
@@ -239,7 +244,7 @@ def list_companies(
         items.append(schemas.CompanySummary(
             id=c.id, name=c.canonical_name, hq_country=c.hq_country, hq_region=c.hq_region,
             is_tech=c.is_tech, lists=lists[c.id], status="active" if countries_now else "inactive",
-            countries=countries_now, locations=_locations(sigs),
+            countries=countries_now, locations=_locations(sigs), routes=_routes(sigs),
             us=_us_volume(us_signal) if us_signal is not None else None,
         ))
     return schemas.CompanyListPage(
