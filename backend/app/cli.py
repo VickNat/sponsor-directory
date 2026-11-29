@@ -12,6 +12,8 @@
     uv run python -m app.cli seed               # load S&P 500 + tech seed lists (idempotent)
     uv run python -m app.cli resolve "Google UK Ltd" "Apple (UK) Limited"
     uv run python -m app.cli match-preview uk   # dry run: how seeds match the UK register
+    uv run python -m app.cli map                # link register records to canonical companies
+    uv run python -m app.cli refresh-all        # ingest every source, then seed + map (CI job)
     uv run python -m app.cli review list        # pending review items
     uv run python -m app.cli review approve 12 13 | review reject 14
     uv run python -m app.cli review export pending.csv | review import pending.csv
@@ -278,6 +280,65 @@ def cmd_match_preview(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_map_report(r) -> None:
+    print(f"Mapped {r.records:,} register records")
+    seed_total = sum(r.linked_to_seed.values())
+    print(f"  to seed companies: {seed_total:,}  {dict(r.linked_to_seed)}")
+    print(f"  to singleton companies: {r.linked_to_singleton:,}")
+    print(f"  links created {r.links_created:,}, changed {r.links_changed:,}; "
+          f"singletons created {r.singletons_created:,}, deleted {r.singletons_deleted:,}")
+    print(f"  new review items queued: {r.review_queued:,}")
+    print(f"  signals rebuilt: {dict(r.signals)}")
+
+
+def cmd_map(_args: argparse.Namespace) -> int:
+    from app.db import session_scope
+    from app.entities.mapping import map_registers
+
+    from app.db import vacuum
+    from app.entities.mapping import MAPPING_TABLES
+
+    with session_scope() as s:
+        report = map_registers(s)
+    vacuum(MAPPING_TABLES)
+    _print_map_report(report)
+    return 0
+
+
+def cmd_refresh_all(_args: argparse.Namespace) -> int:
+    """Ingest every registered source (a failure doesn't stop the others), then seed + map."""
+    from app.db import session_scope
+    from app.entities.mapping import map_registers
+    from app.entities.seeds import load_seeds
+    from app.ingest import IngestionInProgress, ingest
+    from app.models import RunStatus
+
+    failed = []
+    for key in sorted(available_sources()):
+        try:
+            run = ingest(key)
+        except IngestionInProgress as exc:
+            print(f"[{key}] not started: {exc}")
+            failed.append(key)
+            continue
+        _print_run(run)
+        if run.status is not RunStatus.success:
+            failed.append(key)
+    from app.db import vacuum
+    from app.entities.mapping import MAPPING_TABLES
+
+    with session_scope() as s:
+        seeds = load_seeds(s)
+        report = map_registers(s)
+    vacuum(MAPPING_TABLES)
+    print(f"\nSeeds: {seeds.companies:,} companies ({seeds.created:,} new)")
+    _print_map_report(report)
+    if failed:
+        print(f"\nFAILED sources: {', '.join(failed)}")
+        return 2
+    return 0
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     from pathlib import Path
 
@@ -345,6 +406,9 @@ def main(argv: list[str] | None = None) -> int:
         default=["Google", "Amazon", "Apple", "Meta", "Microsoft", "Goldman Sachs", "Tata Consultancy Services", "Arm"],
     )
     p_preview.set_defaults(func=cmd_match_preview)
+
+    sub.add_parser("map", help="link register records to canonical companies").set_defaults(func=cmd_map)
+    sub.add_parser("refresh-all", help="ingest all sources, then seed + map").set_defaults(func=cmd_refresh_all)
 
     p_review = sub.add_parser("review", help="work through uncertain matches")
     p_review.add_argument("action", choices=["list", "approve", "reject", "export", "import"])

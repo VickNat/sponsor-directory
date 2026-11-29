@@ -1,7 +1,8 @@
-# Daily refresh of the sponsor registers into the production database (Neon).
+# Daily refresh of the sponsor registers (UK, NL, DK) into the production database (Neon), then
+# entity resolution: seed lists + mapping register records onto canonical companies.
 # Needs the repository secret DATABASE_URL = Neon *direct* connection string (no "-pooler").
 # Run it by hand from the Actions tab ("Run workflow") for the first load or an ad-hoc refresh.
-# A failed run (download error, health check) fails the job, so GitHub emails you.
+# One failing source doesn't stop the others, but any failure fails the job, so GitHub emails you.
 name: Refresh register
 
 on:
@@ -44,5 +45,5 @@ jobs:
       - name: Apply migrations
         run: uv run --no-sync alembic upgrade head
 
-      - name: Ingest UK register
-        run: uv run --no-sync python -m app.cli ingest uk
+      - name: Ingest all registers, then seed + map to canonical companies
+        run: uv run --no-sync python -m app.cli refresh-all

@@ -117,6 +117,7 @@ class Company(Base):
     name: Mapped[str] = mapped_column(String(512))  # display form, as the source spells it
     city: Mapped[str | None] = mapped_column(String(256))
     region: Mapped[str | None] = mapped_column(String(256))
+    registration_id: Mapped[str | None] = mapped_column(String(32))  # NL KvK / DK CVR
     source_url: Mapped[str] = mapped_column(String(1024))
     first_seen: Mapped[datetime] = mapped_column(UTCDateTime())
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime())
@@ -125,7 +126,8 @@ class Company(Base):
 
     # Identity keys: casefolded, whitespace-collapsed name/city (see app.normalize.key).
     # city_key is '' rather than NULL when the city is unknown, because NULLs never collide in a
-    # unique constraint and duplicates would slip through.
+    # unique constraint and duplicates would slip through. Registers with no town but a company
+    # number (NL, DK) use "#<number>" here, so same-name entries with different numbers stay apart.
     name_key: Mapped[str] = mapped_column(String(512))
     city_key: Mapped[str] = mapped_column(String(256), default="")
 

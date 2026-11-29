@@ -184,7 +184,10 @@ def test_baseline_run_produces_no_changes(session_factory):
 
 
 def test_ingestion_health_reports_last_run_and_last_success(client):
-    assert client.get("/health/ingestion").json()["sources"][0]["last_run"] is None  # uk never ran
+    def uk_health():
+        return next(x for x in client.get("/health/ingestion").json()["sources"] if x["source"] == "uk")
+
+    assert uk_health()["last_run"] is None  # uk never ran
     with client.session_factory() as s:
         s.add_all([
             IngestionRun(source="uk", started_at=day(5), finished_at=day(5), status=RunStatus.success,
@@ -193,7 +196,7 @@ def test_ingestion_health_reports_last_run_and_last_success(client):
                          rows_fetched=0, added=0, removed=0, error="HealthCheckFailed: source returned 0 rows"),
         ])
         s.commit()
-    [uk] = client.get("/health/ingestion").json()["sources"]
+    uk = uk_health()
     assert (uk["source"], uk["country"], uk["healthy"]) == ("uk", "GB", False)
     assert uk["last_run"]["status"] == "failed" and "0 rows" in uk["last_run"]["error"]
     assert uk["last_success"]["rows_fetched"] == 100

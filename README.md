@@ -153,6 +153,10 @@ every source, so "Google LLC", "Google UK Ltd" and "Google Netherlands B.V." bec
 uv run python -m app.cli seed               # S&P 500 + curated tech list -> canonical companies
 uv run python -m app.cli resolve "Google Netherlands B.V." "Apple Europe Limited"
 uv run python -m app.cli match-preview uk   # dry run: how seed companies match the UK register
+uv run python -m app.cli ingest nl          # Netherlands IND recognised sponsors (work + research)
+uv run python -m app.cli ingest dk          # Denmark SIRI fast-track certified companies
+uv run python -m app.cli map                # link every register record to a canonical company
+uv run python -m app.cli refresh-all        # all of the above in one go (what the daily job runs)
 uv run python -m app.cli review export pending.csv   # fill 'decision' (approve/reject)...
 uv run python -m app.cli review import pending.csv   # ...then import; decisions persist
 ```
@@ -171,6 +175,23 @@ uv run python -m app.cli review import pending.csv   # ...then import; decisions
 - **Tables:** `canonical_companies`, `company_aliases`, `company_lists`, `company_source_links`,
   `sponsorship_signals` and `match_candidates`. These sit alongside the register tables, which
   keep their change detection and daily snapshots.
+- **Mapping** (`app/entities/mapping.py`): every register record is linked to one canonical
+  company.
+  - **Seed company:** if there is an approved review decision or exactly one automatic match.
+  - **Singleton company:** otherwise. All records with the same name in the same country share
+    one, so an employer licensed at several sites is one company. Uncertain candidates are
+    queued for review.
+  - **Re-running is safe:** company ids stay stable, approvals move records onto the seed
+    company, and empty singletons are deleted.
+  - **Signals:** one per (company, register), rebuilt each run. Each carries current status,
+    routes, ratings, locations and company numbers.
+- **More registers:**
+  - **Netherlands (IND):** the Work and Research registers of recognised sponsors. Recognition is
+    mandatory for highly skilled migrants. Reuse is allowed with attribution.
+  - **Denmark (SIRI):** companies certified for the Fast-track scheme. This is a *subset* of
+    Danish sponsors, labelled "Fast-track certified".
+  - **Identity:** neither register gives a town, so their company number (KvK / CVR) is part of
+    each record's identity.
 
 ### Data model
 

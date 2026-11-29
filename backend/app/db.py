@@ -49,3 +49,16 @@ def session_scope() -> Iterator[Session]:
         raise
     finally:
         session.close()
+
+
+def vacuum(tables: list[str], bind: Engine | None = None) -> None:
+    """Postgres: VACUUM (ANALYZE) the given tables so daily full rewrites (register refresh,
+    signal rebuild) don't grow the database. Must run outside a transaction. No-op elsewhere."""
+    from sqlalchemy import text
+
+    bind = bind or engine
+    if bind.dialect.name != "postgresql":
+        return
+    with bind.connect() as conn:
+        conn = conn.execution_options(isolation_level="AUTOCOMMIT")
+        conn.execute(text(f"VACUUM (ANALYZE) {', '.join(tables)}"))

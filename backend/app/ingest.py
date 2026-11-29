@@ -294,12 +294,14 @@ def _upsert_batch(s: Session, source_key: str, records: list[SponsorRecord], ts:
     companies: dict[tuple[str, str, str], dict] = {}
     licences: dict[tuple[tuple[str, str, str], str], dict] = {}
     for r in records:
-        ck = (r.country, key(r.name), key(r.city))
+        place_key = key(r.city) or (f"#{r.registration_id}" if r.registration_id else "")
+        ck = (r.country, key(r.name), place_key)
         row = companies.get(ck)
         if row is None:
             companies[ck] = {
                 "source": source_key, "country": r.country, "name": r.name, "name_key": ck[1],
-                "city": r.city, "city_key": ck[2], "region": r.region, "source_url": r.source_url,
+                "city": r.city, "city_key": ck[2], "region": r.region,
+                "registration_id": r.registration_id, "source_url": r.source_url,
                 "first_seen": ts, "last_seen": ts, "status": Status.active,
             }
         elif row["region"] is None and r.region:
@@ -319,6 +321,7 @@ def _upsert_batch(s: Session, source_key: str, records: list[SponsorRecord], ts:
             "name": case((seen_this_run, C.name), else_=ex.name),
             "city": case((seen_this_run, C.city), else_=ex.city),
             "region": case((seen_this_run, func.coalesce(C.region, ex.region)), else_=ex.region),
+            "registration_id": ex.registration_id,
             "source_url": ex.source_url,
             "last_seen": ex.last_seen,
         },

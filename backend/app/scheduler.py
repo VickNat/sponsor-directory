@@ -47,8 +47,25 @@ def refresh_sources(keys: Sequence[str], *, guard_held: bool = False) -> None:
                 log.warning("refresh %s skipped: %s", key, exc)
             except Exception:  # never let one source kill the job or the thread
                 log.exception("refresh %s crashed", key)
+        seed_and_map()
     finally:
         _refresh_guard.release()
+
+
+def seed_and_map() -> None:
+    """After ingesting: refresh seed lists and re-link register records to canonical companies."""
+    from app.db import session_scope, vacuum
+    from app.entities.mapping import MAPPING_TABLES, map_registers
+    from app.entities.seeds import load_seeds
+
+    try:
+        with session_scope() as s:
+            load_seeds(s)
+            report = map_registers(s)
+        vacuum(MAPPING_TABLES)
+        log.info("mapping: %d records, %d review items queued", report.records, report.review_queued)
+    except Exception:
+        log.exception("seed/map after refresh failed")
 
 
 def start_manual_refresh(

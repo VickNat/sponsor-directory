@@ -13,9 +13,10 @@ def day(n: int) -> datetime:
 
 
 def rec(name: str, city: str | None = "London", route: str = "Skilled Worker", region: str | None = None,
-        rating: str = "A") -> SponsorRecord:
-    return SponsorRecord(name=name, country="GB", city=city, region=region, visa_route=route,
-                         tier="Worker", rating=rating, source_url="https://example.org/register")
+        rating: str = "A", country: str = "GB", registration_id: str | None = None) -> SponsorRecord:
+    return SponsorRecord(name=name, country=country, city=city, region=region, visa_route=route,
+                         tier="Worker", rating=rating, source_url="https://example.org/register",
+                         registration_id=registration_id)
 
 
 class ListSource(RegisterSource, register=False):

@@ -9,7 +9,9 @@ Outcomes per (source name, company):
 - exact  - same key as the company name or an alias. Tier AUTO (merge) or REVIEW, see
            normalize.match_tier; always REVIEW if two companies share the key.
 - prefix - the source key is a company key plus more words ("amazon web services" for
-           "amazon"). Often a real subsidiary, often not ("apple green"). REVIEW.
+           "amazon"). Often a real subsidiary, often not ("apple green"). REVIEW, except a
+           distinctive trusted brand plus only structural words ("netflix international",
+           "google europe"), which is AUTO.
 - fuzzy  - near-identical spelling (rapidfuzz ratio >= FUZZY_CUTOFF). REVIEW.
 """
 
@@ -21,7 +23,14 @@ from rapidfuzz import fuzz
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.entities.normalize import AUTO, REVIEW, company_key, match_tier, prefix_plausible
+from app.entities.normalize import (
+    AUTO,
+    REVIEW,
+    STRUCTURAL_QUALIFIERS,
+    company_key,
+    match_tier,
+    prefix_plausible,
+)
 from app.models import CanonicalCompany, CompanyAlias, CompanyList
 
 FUZZY_CUTOFF = 92
@@ -97,10 +106,20 @@ class Resolver:
         for other in self._by_block.get(_block(key), ()):
             if other == key:
                 continue
+            prefix_tier = REVIEW
             if key.startswith(other + " "):
                 if not prefix_plausible(key, other):
                     continue
                 method, score = "prefix", PREFIX_SCORE
+                # "<distinctive trusted brand> International/Europe/Global" is the same employer.
+                extra = key[len(other):].split()
+                ids = self.key_to_ids[other]
+                if (
+                    len(ids) == 1
+                    and all(t in STRUCTURAL_QUALIFIERS for t in extra)
+                    and match_tier(other, next(iter(ids)) in self.trusted) == AUTO
+                ):
+                    prefix_tier = AUTO
             else:
                 score = fuzz.ratio(key, other)
                 if score < FUZZY_CUTOFF:
@@ -108,7 +127,8 @@ class Resolver:
                 method = "fuzzy"
             for cid in self.key_to_ids[other]:
                 if cid not in found or found[cid].score < score:
-                    found[cid] = Candidate(cid, method, float(score), REVIEW, other)
+                    tier = prefix_tier if method == "prefix" else REVIEW
+                    found[cid] = Candidate(cid, method, float(score), tier, other)
 
         return sorted(found.values(), key=lambda c: (-c.score, c.company_id))
 

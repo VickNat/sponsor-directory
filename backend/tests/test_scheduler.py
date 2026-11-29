@@ -12,6 +12,9 @@ from app import scheduler as sched
 from app.config import Settings
 from app.main import create_app
 from app.models import IngestionRun, RunStatus, utcnow
+from app.sources import available_sources
+
+ALL = sorted(available_sources())
 
 
 def wait_until(predicate, timeout: float = 5.0) -> bool:
@@ -38,6 +41,7 @@ def fake_ingest(monkeypatch):
         return SimpleNamespace(id=len(calls), status=RunStatus.success)
 
     monkeypatch.setattr(sched, "ingest", _fake)
+    monkeypatch.setattr(sched, "seed_and_map", lambda: None)  # mapping is tested separately
     return SimpleNamespace(calls=calls, done=done, fail=behaviour)
 
 
@@ -68,16 +72,17 @@ def test_daily_job_at_configured_utc_time(session_factory):
     trigger = s.get_job("daily-refresh").trigger
     fields = {f.name: str(f) for f in trigger.fields}
     assert (fields["hour"], fields["minute"], str(trigger.timezone)) == ("5", "30", "UTC")
-    assert s.get_job("daily-refresh").args == (["uk"],)
+    assert s.get_job("daily-refresh").args == (ALL,)
 
 
 def test_startup_refresh_when_never_ingested(session_factory):
     s = sched.build_scheduler(settings(refresh_on_startup=True), session_factory)
-    assert s.get_job("startup-refresh").args == (["uk"],)
+    assert s.get_job("startup-refresh").args == (ALL,)
 
 
 def test_startup_refresh_skipped_when_data_is_fresh(session_factory):
-    add_run(session_factory, status=RunStatus.success, started_ago=timedelta(hours=2))
+    for source in ALL:
+        add_run(session_factory, status=RunStatus.success, started_ago=timedelta(hours=2), source=source)
     s = sched.build_scheduler(settings(refresh_on_startup=True), session_factory)
     assert s.get_job("startup-refresh") is None
 
@@ -124,8 +129,7 @@ def test_app_starts_and_stops_the_scheduler(session_factory, fake_ingest):
 def test_startup_refresh_runs_in_background(session_factory, fake_ingest):
     app = create_app(settings(scheduler_enabled=True, refresh_on_startup=True), session_factory)
     with TestClient(app):
-        assert fake_ingest.done.wait(5)
-    assert fake_ingest.calls == ["uk"]
+        assert wait_until(lambda: fake_ingest.calls == ALL)
 
 
 def test_scheduler_disabled(session_factory):
@@ -146,16 +150,15 @@ def client(session_factory):
 def test_refresh_starts_in_background(client, fake_ingest):
     resp = client.post("/refresh")
     assert resp.status_code == 202
-    assert resp.json() == {"status": "started", "sources": ["uk"], "poll": "/health/ingestion"}
-    assert fake_ingest.done.wait(5)
-    assert fake_ingest.calls == ["uk"]
+    assert resp.json() == {"status": "started", "sources": ALL, "poll": "/health/ingestion"}
+    assert wait_until(lambda: fake_ingest.calls == ALL)
 
 
 def test_refresh_single_source_and_unknown_source(client, fake_ingest):
     assert client.post("/refresh", params={"source": "uk"}).status_code == 202
     assert fake_ingest.done.wait(5)
     resp = client.post("/refresh", params={"source": "nope"})
-    assert resp.status_code == 404 and "available: uk" in resp.json()["detail"]
+    assert resp.status_code == 404 and f"available: {', '.join(ALL)}" in resp.json()["detail"]
 
 
 def test_refresh_conflicts_while_a_refresh_is_running(client, fake_ingest):

@@ -32,6 +32,9 @@ class SponsorRecord:
     tier: str | None
     rating: str | None
     source_url: str
+    #: National company number where the register gives one (NL KvK, DK CVR). Registers without
+    #: a town use it as part of the record's identity.
+    registration_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
