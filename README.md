@@ -186,7 +186,7 @@ Each run streams the source into one transaction, stamped with the run's timesta
   `change_events`.
 - One ingestion runs at a time. A run left `running` for over 30 minutes is treated as crashed.
 
-### Company entities (v2, in progress on branch `v2`)
+### Company entities (v2)
 
 v2 turns the directory company-centric. A **canonical company** gathers sponsorship signals from
 every source, so "Google LLC", "Google UK Ltd" and "Google Netherlands B.V." become one entity.
