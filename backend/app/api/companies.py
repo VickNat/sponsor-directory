@@ -159,6 +159,11 @@ def list_companies(
         str | None, Query(max_length=128, description="Exact register route name")
     ] = None,
     status: Literal["active", "inactive", "all"] = "active",
+    scope: Annotated[
+        Literal["all", "notable"],
+        Query(description="notable: well-known companies only (the S&P 500 and the curated tech "
+                          "list). all: every employer on a register."),
+    ] = "all",
     sort: Annotated[
         Literal["relevance", "name", "us_approvals"],
         Query(description="relevance: names starting with q first, then curated-list companies, "
@@ -178,6 +183,8 @@ def list_companies(
         conds.append(CanonicalCompany.id.in_(_name_matches(dialect, q)))
     for cc in dict.fromkeys(countries):  # validated 2-letter codes, so no LIKE escaping needed
         conds.append(CanonicalCompany.sponsor_countries.like(f"%{cc}%"))
+    if scope == "notable":
+        conds.append(CanonicalCompany.seed_key.is_not(None))
     if is_tech is not None:
         conds.append(CanonicalCompany.is_tech.is_(is_tech))
     if list_ is not None:

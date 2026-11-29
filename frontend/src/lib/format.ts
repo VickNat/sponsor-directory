@@ -78,6 +78,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
   const sort = SORTS.find((s) => SORT_PARAM[s] === sortParam && sortParam !== "") ?? "relevance";
   return {
     q: one(sp.q).trim().slice(0, 100),
+    all: one(sp.all) === "1",
     countries: COUNTRIES.map((c) => c.code).filter((c) => countries.includes(c)), // stable order
     route: one(sp.route).trim(),
     tech: one(sp.tech) === "1",
@@ -92,6 +93,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
 export function filtersToQuery(f: Partial<Filters>): string {
   const params = new URLSearchParams();
   if (f.q) params.set("q", f.q);
+  if (f.all) params.set("all", "1");
   if (f.countries?.length) params.set("country", f.countries.join(","));
   if (f.route) params.set("route", f.route);
   if (f.tech) params.set("tech", "1");

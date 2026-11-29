@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CountryBadges, ListBadges } from "@/components/Badges";
+import { RouteChip } from "@/components/RouteInfo";
 import { ApiError, api, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
 import { countryName, filtersToQuery, formatNumber } from "@/lib/format";
 
@@ -11,7 +12,15 @@ function place(c: CompanySummary): string {
     const more = c.locations.length > 2 ? ` +${c.locations.length - 2}` : "";
     return c.locations.slice(0, 2).join(", ") + more;
   }
-  return c.hq_country ? `HQ ${countryName(c.hq_country)}` : "—";
+  return c.hq_country ? `Headquartered in ${countryName(c.hq_country)}` : "";
+}
+
+/** Register routes, plus H-1B for US sponsors, capped so a row stays one glance long. */
+function shownRoutes(c: CompanySummary): { shown: string[]; more: string[] } {
+  const us = c.countries.includes("US");
+  const all = [...c.routes, ...(us ? ["H-1B"] : [])];
+  const shown = us ? [...c.routes.slice(0, MAX_ROUTES - 1), "H-1B"] : c.routes.slice(0, MAX_ROUTES);
+  return { shown, more: all.filter((r) => !shown.includes(r)) };
 }
 
 export async function Results({ filters }: { filters: Filters }) {
@@ -23,104 +32,107 @@ export async function Results({ filters }: { filters: Filters }) {
   }
 
   if (data.total === 0) {
+    const widen = !filters.q && !filters.all;
     return (
-      <div className="rounded-lg border border-dashed border-border px-6 py-14 text-center">
-        <p className="font-medium text-fg">No sponsoring companies match these filters.</p>
-        <p className="mt-1 text-sm text-muted">
-          Try a shorter name or another spelling, or remove a country or filter.
+      <div className="rounded-2xl border border-dashed border-border px-6 py-16 text-center">
+        <p className="font-serif text-2xl text-fg">No companies match.</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
+          {widen
+            ? "None of the well-known companies fit these filters. Try every employer on the registers."
+            : "Try a shorter name or another spelling, or remove a country or filter."}
         </p>
+        {widen && (
+          <Link
+            href={"/" + filtersToQuery({ ...filters, all: true, page: 1 })}
+            scroll={false}
+            className="mt-5 inline-flex h-10 items-center rounded-full bg-fg px-5 text-sm font-medium text-bg hover:opacity-90"
+          >
+            Show all employers
+          </Link>
+        )}
       </div>
     );
   }
 
   const first = (data.page - 1) * PAGE_SIZE + 1;
   const last = Math.min(data.page * PAGE_SIZE, data.total);
-  const fy = data.us_year ? `FY${data.us_year}` : "latest year";
+  const fy = data.us_year ? `FY${String(data.us_year).slice(2)}` : "";
 
   return (
     <section aria-labelledby="results-heading">
       <h2 id="results-heading" className="mb-3 text-sm text-muted">
         {data.items.length > 0 ? (
           <>
-            Showing <span className="tabular-nums text-fg">{formatNumber(first)}–{formatNumber(last)}</span> of{" "}
-            <span className="tabular-nums text-fg">{formatNumber(data.total)}</span> companies
+            <span className="tabular-nums text-fg">
+              {formatNumber(first)}–{formatNumber(last)}
+            </span>{" "}
+            of <span className="tabular-nums text-fg">{formatNumber(data.total)}</span>{" "}
+            {data.total === 1 ? "company" : "companies"}
           </>
         ) : (
           <>No results on this page.</>
         )}
       </h2>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-surface">
-        <table className="w-full table-fixed border-collapse text-left text-sm">
-          <caption className="sr-only">Companies that can sponsor work visas</caption>
-          <thead className="border-b border-border bg-subtle text-xs uppercase tracking-wide text-muted">
-            <tr>
-              <th scope="col" className="px-4 py-2.5 font-medium">Company</th>
-              <th scope="col" className="hidden w-[17%] px-4 py-2.5 font-medium lg:table-cell">Location</th>
-              <th scope="col" className="w-[30%] px-4 py-2.5 font-medium sm:w-[17%]">Sponsors in</th>
-              <th scope="col" className="hidden w-[28%] px-4 py-2.5 font-medium md:table-cell">Visa routes</th>
-              <th scope="col" className="hidden w-[13%] px-4 py-2.5 text-right font-medium sm:table-cell" title={`US new-hire H-1B approvals in ${fy}`}>
-                US hires <span className="normal-case">{data.us_year ? `FY${String(data.us_year).slice(2)}` : ""}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {data.items.map((c) => (
-              <tr key={c.id} className="align-top hover:bg-subtle/60">
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+        <div
+          aria-hidden="true"
+          className="hidden grid-cols-[minmax(0,1fr)_12rem_7.5rem] gap-6 border-b border-border px-6 py-3 text-xs font-medium uppercase tracking-[0.12em] text-muted md:grid"
+        >
+          <span>Company</span>
+          <span>Sponsors in</span>
+          <span className="text-right">US hires {fy}</span>
+        </div>
+        <ol className="divide-y divide-border">
+          {data.items.map((c) => {
+            const { shown, more } = shownRoutes(c);
+            const where = place(c);
+            return (
+              <li
+                key={c.id}
+                className="group relative grid gap-3 px-5 py-4 transition-colors hover:bg-subtle/60 sm:px-6 md:grid-cols-[minmax(0,1fr)_12rem_7.5rem] md:items-center md:gap-6"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <Link
                       href={`/companies/${c.id}`}
-                      className="break-words font-medium text-fg underline-offset-4 hover:text-accent hover:underline"
+                      className="break-words text-[1.05rem] font-medium text-fg outline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:text-accent"
                     >
                       {c.name}
                     </Link>
                     <ListBadges lists={c.lists} />
                   </div>
-                  {/* Narrow screens: the hidden columns move under the name. */}
-                  <div className="mt-0.5 text-xs text-muted lg:hidden">
-                    {place(c)}
-                    {c.us && (
-                      <span className="sm:hidden">
-                        {" · "}
-                        {formatNumber(c.us.approvals_new)} US new hires {fy}
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td className="hidden px-4 py-3 text-muted lg:table-cell">{place(c)}</td>
-                <td className="px-4 py-3">
-                  <CountryBadges countries={c.countries} />
-                </td>
-                <td className="hidden px-4 py-3 md:table-cell">
-                  {c.routes.length ? (
-                    <ul className="flex flex-wrap gap-1.5">
-                      {c.routes.slice(0, MAX_ROUTES).map((r) => (
-                        <li key={r} className="rounded border border-border bg-subtle px-1.5 py-0.5 text-xs text-fg">
-                          {r}
-                        </li>
+                  {where && <p className="mt-0.5 text-sm text-muted">{where}</p>}
+                  {shown.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      {shown.map((r) => (
+                        <RouteChip key={r} route={r} />
                       ))}
-                      {c.routes.length > MAX_ROUTES && (
-                        <li className="px-1 py-0.5 text-xs text-muted" title={c.routes.slice(MAX_ROUTES).join(", ")}>
-                          +{c.routes.length - MAX_ROUTES} more
-                        </li>
+                      {more.length > 0 && (
+                        <span className="px-1 text-xs text-muted" title={more.join(", ")}>
+                          +{more.length} more
+                        </span>
                       )}
-                    </ul>
-                  ) : (
-                    <span className="text-xs text-muted">{c.countries.includes("US") ? "H-1B (US)" : "—"}</span>
+                    </div>
                   )}
-                </td>
-                <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">
-                  {c.us ? (
-                    <span className={c.us.approvals_new ? "text-fg" : "text-muted"}>{formatNumber(c.us.approvals_new)}</span>
-                  ) : (
-                    <span className="text-muted">—</span>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                </div>
+                <div className="flex items-center justify-between gap-3 md:contents">
+                  <CountryBadges countries={c.countries} />
+                  <p className="text-right tabular-nums">
+                    {c.us && c.us.approvals_new > 0 ? (
+                      <>
+                        <span className="text-lg font-semibold leading-none text-fg">{formatNumber(c.us.approvals_new)}</span>
+                        <span className="ml-1.5 text-xs text-muted md:hidden">US hires {fy}</span>
+                      </>
+                    ) : (
+                      <span className="text-sm text-muted">—</span>
+                    )}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       </div>
 
       <Pagination filters={filters} page={data.page} pages={data.pages} />
@@ -130,10 +142,11 @@ export async function Results({ filters }: { filters: Filters }) {
 
 function Pagination({ filters, page, pages }: { filters: Filters; page: number; pages: number }) {
   if (pages <= 1) return null;
-  const link = "rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-fg hover:bg-subtle";
-  const disabled = "rounded-md border border-border px-3 py-1.5 text-sm text-muted opacity-50";
+  const link =
+    "inline-flex h-10 items-center rounded-full border border-border bg-surface px-4 text-sm text-fg transition-colors hover:border-fg/40";
+  const disabled = "inline-flex h-10 items-center rounded-full px-4 text-sm text-muted opacity-40";
   return (
-    <nav aria-label="Pagination" className="mt-4 flex items-center justify-between gap-3">
+    <nav aria-label="Pagination" className="mt-6 flex items-center justify-between gap-3">
       {page > 1 ? (
         <Link href={"/" + filtersToQuery({ ...filters, page: page - 1 })} className={link} scroll={false}>
           ← Previous
@@ -157,7 +170,7 @@ function Pagination({ filters, page, pages }: { filters: Filters; page: number; 
 
 export function ErrorPanel({ message, title = "Couldn’t load the directory" }: { message: string; title?: string }) {
   return (
-    <div role="alert" className="rounded-lg border border-danger/40 bg-danger/5 px-5 py-4 text-sm">
+    <div role="alert" className="rounded-2xl border border-danger/40 bg-danger/5 px-6 py-5 text-sm">
       <p className="font-medium text-danger">{title}</p>
       <p className="mt-1 text-muted">{message}</p>
     </div>
@@ -167,14 +180,16 @@ export function ErrorPanel({ message, title = "Couldn’t load the directory" }:
 export function ResultsSkeleton() {
   return (
     <div aria-hidden="true">
-      <div className="mb-3 h-4 w-56 animate-pulse rounded bg-subtle" />
-      <div className="overflow-hidden rounded-lg border border-border bg-surface">
-        <div className="h-9 border-b border-border bg-subtle" />
+      <div className="mb-3 h-4 w-40 animate-pulse rounded bg-subtle" />
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface">
         {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} className="flex gap-4 border-b border-border px-4 py-4 last:border-0">
-            <div className="h-4 flex-1 animate-pulse rounded bg-subtle" />
-            <div className="hidden h-4 w-32 animate-pulse rounded bg-subtle md:block" />
-            <div className="h-4 w-40 animate-pulse rounded bg-subtle" />
+          <div key={i} className="flex items-center gap-6 border-b border-border px-6 py-5 last:border-0">
+            <div className="flex-1 space-y-2">
+              <div className="h-4 w-48 max-w-full animate-pulse rounded bg-subtle" />
+              <div className="h-3 w-28 animate-pulse rounded bg-subtle" />
+            </div>
+            <div className="hidden h-5 w-32 animate-pulse rounded-full bg-subtle md:block" />
+            <div className="h-6 w-14 animate-pulse rounded bg-subtle" />
           </div>
         ))}
       </div>

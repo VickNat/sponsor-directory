@@ -1,169 +1,123 @@
-import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { CountryChips, ResultsToolbar } from "@/components/Directory";
 import { ErrorPanel, Results, ResultsSkeleton } from "@/components/Results";
-import { FilterBar } from "@/components/FilterBar";
-import { api, ApiError, type Changes, type CompanyListPage, type IngestionHealth, type SourceHealth } from "@/lib/api";
-import { countryName, formatDate, formatNumber, isoDateDaysAgo, parseFilters } from "@/lib/format";
+import { RouteGlossary } from "@/components/RouteInfo";
+import { SearchBox } from "@/components/SearchBox";
+import { api, ApiError } from "@/lib/api";
+import { byCountryOrder, countryShort, formatDate, parseFilters } from "@/lib/format";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-// The header, scope banner and footer form a static shell. Everything that depends on the
-// request (search params, live counts) streams in inside <Suspense>.
+// The hero text is a static shell. Everything that depends on the request (the search box's
+// value, live counts, results) streams in inside <Suspense>.
 export default function Home({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-12 sm:px-6 sm:pt-16">
-      <header className="mb-8">
-        <h1 className="font-serif text-4xl leading-[1.05] tracking-tight text-fg sm:text-6xl">
-          Companies that can sponsor your work visa
+    <div className="mx-auto max-w-6xl px-4 sm:px-6">
+      <section className="pb-12 pt-14 sm:pb-16 sm:pt-24">
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-accent">
+          <span className="sm:hidden">UK · Netherlands · Denmark · US</span>
+          <span className="hidden sm:inline">United Kingdom · Netherlands · Denmark · United States</span>
+        </p>
+        <h1 className="mt-4 max-w-3xl font-serif text-[2.9rem] leading-[1.02] tracking-tight text-fg sm:text-7xl">
+          Find companies that can sponsor your visa.
         </h1>
-        <p className="mt-3 text-muted">United Kingdom · Netherlands · Denmark · United States, from official government data.</p>
-      </header>
-
-      <Suspense fallback={<HeaderStatsSkeleton />}>
-        <LiveHeaderStats />
-      </Suspense>
-
-      <p className="mb-6 flex items-start gap-2.5 rounded-lg border border-accent/30 bg-accent/5 px-4 py-3 text-sm text-fg">
-        <svg className="mt-0.5 shrink-0 text-accent" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" />
-          <path d="M12 16v-4M12 8h.01" />
-        </svg>
-        <span>
-          <strong className="font-semibold">A sponsor directory, not a job board.</strong> A listing means a government register lists the company as a visa sponsor, or USCIS approved H-1B petitions it filed. It doesn’t mean the company is hiring.
-        </span>
-      </p>
+        <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted">
+          One search across official government registers and US H-1B data. Who can sponsor, not who’s hiring.
+        </p>
+        <div className="mt-9 max-w-2xl space-y-5">
+          <Suspense fallback={<HeroControlsFallback />}>
+            <HeroControls searchParams={searchParams} />
+          </Suspense>
+        </div>
+        <Suspense fallback={<p className="mt-8 h-5" aria-hidden="true" />}>
+          <Freshness />
+        </Suspense>
+      </section>
 
       <Suspense fallback={<ResultsSkeleton />}>
         <Directory searchParams={searchParams} />
       </Suspense>
+
+      <RouteGlossary />
     </div>
+  );
+}
+
+async function HeroControls({ searchParams }: { searchParams: SearchParams }) {
+  const filters = parseFilters(await searchParams);
+  return (
+    <>
+      <SearchBox filters={filters} />
+      <CountryChips filters={filters} />
+    </>
+  );
+}
+
+function HeroControlsFallback() {
+  return (
+    <div aria-hidden="true" className="space-y-5">
+      <div className="h-14 rounded-2xl border border-border bg-surface" />
+      <div className="flex gap-2">
+        {[7, 7.5, 5.5, 8].map((w) => (
+          <div key={w} className="h-10 rounded-full border border-border bg-surface" style={{ width: `${w}rem` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** "Registers checked daily: UK 27 Nov · NL 3 Nov · DK 21 Oct · US FY2026" */
+async function Freshness() {
+  const [health, overview] = await Promise.allSettled([api.health(), api.overview()]);
+  const sources = health.status === "fulfilled" ? [...health.value.sources].sort((a, b) => byCountryOrder(a.country, b.country)) : [];
+  const usYear = overview.status === "fulfilled" ? overview.value.us_year : null;
+  if (!sources.length && !usYear) return null;
+  return (
+    <p className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+      <span className="inline-flex items-center gap-2">
+        <span className="h-1.5 w-1.5 rounded-full bg-positive" aria-hidden="true" />
+        Registers checked daily
+      </span>
+      {sources.map((s) => {
+        const ok = s.last_success;
+        const when = ok ? formatDate(ok.source_published_at ?? ok.finished_at ?? ok.started_at) : "not loaded";
+        return (
+          <span key={s.source} className="tabular-nums">
+            <span className="text-fg">{countryShort(s.country)}</span> {when.replace(/ \d{4}$/, "")}
+          </span>
+        );
+      })}
+      {usYear && (
+        <span>
+          <span className="text-fg">US</span> FY{usYear}
+        </span>
+      )}
+    </p>
   );
 }
 
 async function Directory({ searchParams }: { searchParams: SearchParams }) {
   const filters = parseFilters(await searchParams);
-  const [stats, overview] = await Promise.allSettled([api.stats(), api.overview()]);
+  const [stats, overview, notable] = await Promise.allSettled([api.stats(), api.overview(), api.notableTotal()]);
   if (stats.status === "rejected") {
     const e = stats.reason;
     return <ErrorPanel message={e instanceof ApiError ? e.message : "The API is unavailable."} />;
   }
-  const usYear = overview.status === "fulfilled" ? overview.value.us_year : null;
   return (
-    <>
-      <div className="mb-5">
-        <FilterBar filters={filters} stats={stats.value} usYear={usYear} />
-      </div>
+    <div className="space-y-5">
+      <ResultsToolbar
+        filters={filters}
+        stats={stats.value}
+        usYear={overview.status === "fulfilled" ? overview.value.us_year : null}
+        totals={{
+          all: overview.status === "fulfilled" ? overview.value.total : null,
+          notable: notable.status === "fulfilled" ? notable.value : null,
+        }}
+      />
       <Suspense key={JSON.stringify(filters)} fallback={<ResultsSkeleton />}>
         <Results filters={filters} />
       </Suspense>
-    </>
-  );
-}
-
-async function LiveHeaderStats() {
-  await connection(); // request time: the current date below must not be read during prerender
-  const weekAgo = isoDateDaysAgo(7);
-  const [overview, health, changes] = await Promise.allSettled([
-    api.overview(),
-    api.health(),
-    api.changesSince(weekAgo),
-  ]);
-  return (
-    <HeaderStats
-      overview={overview.status === "fulfilled" ? overview.value : null}
-      health={health.status === "fulfilled" ? health.value : null}
-      changes={changes.status === "fulfilled" ? changes.value : null}
-    />
-  );
-}
-
-function HeaderStatsSkeleton() {
-  return (
-    <div aria-hidden="true" className="mb-5 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="bg-surface px-4 py-3">
-          <div className="h-3 w-24 animate-pulse rounded bg-subtle" />
-          <div className="mt-2.5 h-5 w-32 animate-pulse rounded bg-subtle" />
-        </div>
-      ))}
     </div>
-  );
-}
-
-function HeaderStats({
-  overview,
-  health,
-  changes,
-}: {
-  overview: CompanyListPage | null;
-  health: IngestionHealth | null;
-  changes: Changes | null;
-}) {
-  if (!overview && !health) return null;
-  return (
-    <dl className="mb-5 grid gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3">
-      <Stat label="Sponsoring companies">
-        {overview ? <span className="tabular-nums">{formatNumber(overview.total)}</span> : "—"}
-      </Stat>
-      <Stat label="Register updated">
-        {health?.sources.length ? (
-          <ul className="space-y-0.5">
-            {health.sources.map((s) => (
-              <SourceLine key={s.source} source={s} />
-            ))}
-          </ul>
-        ) : (
-          "—"
-        )}
-      </Stat>
-      <Stat label="Register changes, past 7 days">
-        {changes ? (
-          <span className="tabular-nums">
-            <ChangeCount n={changes.counts.added} sign="+" tone="text-positive" />
-            <span className="text-sm font-normal text-muted"> added</span>
-            <span className="mx-2 text-border">/</span>
-            <ChangeCount n={changes.counts.removed} sign="−" tone="text-danger" />
-            <span className="text-sm font-normal text-muted"> removed</span>
-          </span>
-        ) : (
-          "—"
-        )}
-      </Stat>
-    </dl>
-  );
-}
-
-function ChangeCount({ n, sign, tone }: { n: number; sign: string; tone: string }) {
-  // Colour and sign only when something changed; a quiet week reads "0 added / 0 removed".
-  return n > 0 ? <span className={tone}>{sign + formatNumber(n)}</span> : <span>0</span>;
-}
-
-function Stat({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="bg-surface px-4 py-3">
-      <dt className="text-xs font-medium uppercase tracking-wide text-muted">{label}</dt>
-      <dd className="mt-1 text-lg font-semibold text-fg">{children}</dd>
-    </div>
-  );
-}
-
-function SourceLine({ source }: { source: SourceHealth }) {
-  const ok = source.last_success;
-  const when = ok ? formatDate(ok.source_published_at ?? ok.finished_at ?? ok.started_at) : null;
-  const failed = source.last_run?.status === "failed";
-  return (
-    <li className="text-base">
-      <span>{when ?? "Not yet loaded"}</span>
-      <span className="text-sm font-normal text-muted"> · {countryName(source.country)}</span>
-      {failed && (
-        <span
-          className="ml-2 align-middle text-xs font-medium text-danger"
-          title={source.last_run?.error ?? "Last refresh failed"}
-        >
-          last refresh failed
-        </span>
-      )}
-    </li>
   );
 }

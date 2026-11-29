@@ -174,6 +174,7 @@ export type Sort = "relevance" | "name" | "us_approvals";
 
 export type Filters = {
   q: string;
+  all: boolean; // every employer, not just well-known companies (a search always covers everyone)
   countries: string[]; // sponsors in all of these
   route: string;
   tech: boolean;
@@ -189,6 +190,7 @@ export const api = {
   companies: (f: Filters) =>
     get<CompanyListPage>("/companies", {
       q: f.q,
+      scope: f.q || f.all ? "all" : "notable",
       country: f.countries,
       visa_route: f.route,
       is_tech: f.tech ? "true" : undefined,
@@ -198,9 +200,12 @@ export const api = {
       page: f.page,
       page_size: PAGE_SIZE,
     }),
-  // Companies that can sponsor somewhere now (total) and the latest US fiscal year (us_year), for
-  // the header and filter labels. One small request, shared within a render.
+  // How many companies can sponsor somewhere now, all employers and well-known ones, plus the
+  // latest US fiscal year (us_year). Two tiny requests, shared within a render.
   overview: cache(() => get<CompanyListPage>("/companies", { page_size: 1 })),
+  notableTotal: cache(async () => (await get<CompanyListPage>("/companies", { page_size: 1, scope: "notable" })).total),
+  // Search-as-you-type: the best few matches (well-known companies first).
+  suggest: (q: string) => get<CompanyListPage>("/companies", { q, page_size: 6 }),
   // cache(): generateMetadata and the page share one request for the same company.
   company: cache((id: string) => get<CompanyDetail>(`/companies/${encodeURIComponent(id)}`)),
   stats: cache(() => get<Stats>("/stats")), // shared by header + filters within one request

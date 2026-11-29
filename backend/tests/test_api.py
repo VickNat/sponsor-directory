@@ -201,6 +201,13 @@ def test_tech_and_list_filters(client):
     assert client.get("/companies", params={"list": "fortune500"}).status_code == 422
 
 
+def test_notable_scope_keeps_well_known_companies(client):
+    assert names(client.get("/companies", params={"scope": "notable"})) == ["Apple", "Google", "Microsoft"]
+    assert names(client.get("/companies", params={"scope": "notable", "q": "acme"})) == []
+    assert client.get("/companies", params={"scope": "all"}).json()["total"] == 9  # the default
+    assert client.get("/companies", params={"scope": "famous"}).status_code == 422
+
+
 def test_min_us_approvals_uses_new_employment_in_one_fiscal_year(client):
     assert names(client.get("/companies", params={"min_us_approvals": 1000})) == ["Google"]
     body = client.get("/companies", params={"min_us_approvals": 1000, "us_year": 2023}).json()
