@@ -125,6 +125,25 @@ def read_tech(path: Path = SEED_DIR / "tech_companies.csv") -> list[SeedCompany]
     return out
 
 
+def read_aliases(path: Path = SEED_DIR / "aliases.csv") -> dict[str, set[str]]:
+    """Extra names for seed companies from any list (S&P names often differ from the names a
+    company files under, e.g. "Dow Inc." files as "The Dow Chemical Company"). Keyed by the
+    company_key of the seed's name."""
+    out: dict[str, set[str]] = {}
+    with path.open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            aliases = {a.strip() for a in (r.get("aliases") or "").split(";") if a.strip()}
+            if (key := company_key(r["name"])) and aliases:
+                out.setdefault(key, set()).update(aliases)
+    return out
+
+
+def with_aliases(entries: list[SeedCompany], aliases: dict[str, set[str]]) -> list[SeedCompany]:
+    for e in entries:
+        e.names |= aliases.get(company_key(e.name), set())
+    return entries
+
+
 def merge_seeds(entries: list[SeedCompany]) -> tuple[list[SeedCompany], list[list[str]]]:
     """Union entries that share any key. Returns merged companies and the merge groups (>1)."""
     parent = list(range(len(entries)))
@@ -183,7 +202,7 @@ class SeedReport:
 
 
 def load_seeds(session: Session) -> SeedReport:
-    merged, merges = merge_seeds(read_sp500() + read_tech())
+    merged, merges = merge_seeds(with_aliases(read_sp500() + read_tech(), read_aliases()))
     report = SeedReport(merges=merges)
     existing = {
         c.seed_key: c

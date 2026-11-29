@@ -207,6 +207,10 @@ def test_resolver_from_db(db):
     assert r.best("Google (UK) Limited").company_id == google_id
     assert r.best("Facebook UK Ltd") is not None  # alias of Meta
     assert r.best("Dover Ltd") is None  # S&P single word: review only
+    # aliases.csv: an S&P company's operating name, here "The Dow Chemical Company" for Dow Inc.
+    dow_id = db.scalar(select(CanonicalCompany.id).where(CanonicalCompany.canonical_name == "Dow Inc."))
+    assert r.best("THE DOW CHEMICAL COMPANY").company_id == dow_id
+    assert r.best("Dow Inc") is None  # the short S&P name itself still needs review
 
 
 # -- review queue --------------------------------------------------------------------------------
