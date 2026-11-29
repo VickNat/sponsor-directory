@@ -115,6 +115,18 @@ def test_prefix_and_fuzzy(resolver):
     assert resolver.match_name("Metaswitch Networks Ltd") == []
 
 
+def test_short_brands_still_meet_their_longer_names():
+    # "ibm" (3 letters) sits in a shorter block than "ibm services ..."; it used to never meet it.
+    r = Resolver([(1, {"ibm"}), (2, {"3m"})], trusted={1})
+    [c] = r.match_name("IBM Services Center Benelux B.V.")
+    assert (c.company_id, c.method, c.tier) == (1, "prefix", REVIEW)  # short: never automatic
+    assert r.match_name("IBM International Group B.V.")[0].method == "prefix"
+    assert r.match_name("3M Technologies Ltd")[0].company_id == 2
+    assert r.match_name("IBMX Bakery Ltd") == []  # a different word, not "ibm" + more
+    assert r.match_name("IBM Butter Ltd") == []  # still needs a corporate word
+    assert r.match_name("IBM UK Ltd")[0].method == "exact"
+
+
 def test_best_only_returns_unambiguous_auto(resolver):
     assert resolver.best("Google UK Ltd").company_id == 1
     assert resolver.best("Apple (UK) Ltd") is None

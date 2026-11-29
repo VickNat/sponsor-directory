@@ -103,7 +103,13 @@ class Resolver:
             tier = match_tier(key, cid in self.trusted) if len(exact_ids) == 1 else REVIEW
             found[cid] = Candidate(cid, "exact", 100.0, tier, key)
 
-        for other in self._by_block.get(_block(key), ()):
+        others = list(self._by_block.get(_block(key), ()))
+        # A key shorter than a block ("ibm", "3m", "hp") sits in its own block, apart from
+        # "ibm services ..." (block "ibm "), so look its first word up directly.
+        first = key.split(" ", 1)[0]
+        if len(first) < BLOCK_CHARS and first != key and first in self.key_to_ids:
+            others.append(first)
+        for other in others:
             if other == key:
                 continue
             prefix_tier = REVIEW
