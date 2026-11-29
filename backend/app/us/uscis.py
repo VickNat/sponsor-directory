@@ -526,7 +526,10 @@ class YearCounts:
 
 
 def query_url(name: str, fy: int) -> str:
-    return f"{QUERY_URL}?{quote(YEAR_FIELD, safe='')}={fy}&{quote(NAME_FIELD, safe='')}={quote(name, safe='')}"
+    # Tableau splits a URL filter value on commas ("A, INC." = "A" or " INC."), which matched
+    # nothing and stored zeros for every comma name. A backslash makes the comma literal.
+    value = name.replace("\\", "\\\\").replace(",", "\\,")
+    return f"{QUERY_URL}?{quote(YEAR_FIELD, safe='')}={fy}&{quote(NAME_FIELD, safe='')}={quote(value, safe='')}"
 
 
 def parse_query_csv(lines: Iterable[str], name: str, fy: int) -> YearCounts:

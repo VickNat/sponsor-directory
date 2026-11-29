@@ -71,6 +71,16 @@ def test_query_url_keeps_the_trailing_spaces_in_the_year_field():
     assert "Employer%20%28Petitioner%29%20Name=GOOGLE%20LLC" in url
 
 
+def test_query_url_escapes_commas_so_tableau_reads_one_name():
+    url = uscis.query_url("CAPGEMINI AMERICA, INC.", 2025)
+    assert url.endswith("Name=CAPGEMINI%20AMERICA%5C%2C%20INC.")
+    from urllib.parse import parse_qs, urlsplit
+
+    raw = parse_qs(urlsplit(url).query)["Employer (Petitioner) Name"][0]
+    assert tableau_values(raw) == ["CAPGEMINI AMERICA, INC."]
+    assert tableau_values("CAPGEMINI AMERICA, INC.") == ["CAPGEMINI AMERICA", " INC."]  # the old bug
+
+
 def test_parse_query_csv_sums_measures_with_thousands_separators():
     c = uscis.parse_query_csv(query_csv("GOOGLE LLC", 2024, GOOGLE_2024).splitlines(True), "GOOGLE LLC", 2024)
     assert (c.approvals_new, c.approvals_total, c.denials_total) == (1051, 5364, 65)
@@ -262,12 +272,30 @@ def test_probe_finds_respelled_names_through_tax_ids(db, archive_file):
 # -- fetch + signals -----------------------------------------------------------------------------
 
 
+def tableau_values(raw: str) -> list[str]:
+    """Like Tableau: a filter value splits on unescaped commas; a backslash makes the next char literal."""
+    out, cur, chars = [], "", iter(raw)
+    for ch in chars:
+        if ch == "\\":
+            cur += next(chars, "")
+        elif ch == ",":
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    out.append(cur)
+    return out
+
+
 def hub(pages: dict[tuple[str, int], list[tuple[str, str]]], calls: list):
     def handler(request: httpx.Request) -> httpx.Response:
         from urllib.parse import parse_qs, urlsplit
 
         q = parse_qs(urlsplit(str(request.url)).query)
-        name, fy = q["Employer (Petitioner) Name"][0], int(q["Fiscal Year   "][0])
+        names, fy = tableau_values(q["Employer (Petitioner) Name"][0]), int(q["Fiscal Year   "][0])
+        if len(names) > 1:  # an unescaped comma: none of the pieces is a real name
+            return httpx.Response(200, text=query_csv("X", fy, []).splitlines(True)[0])
+        name = names[0]
         calls.append((name, fy))
         if (name, fy) == ("AMAZON.COM SERVICES LLC", 2025):
             return httpx.Response(500)
