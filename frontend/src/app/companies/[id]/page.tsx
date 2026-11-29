@@ -6,7 +6,7 @@ import { Suspense } from "react";
 
 import { CountryBadges, ListBadges } from "@/components/Badges";
 import { ErrorPanel } from "@/components/Results";
-import { ThemeToggle } from "@/components/ThemeToggle";
+
 import { USChart } from "@/components/USChart";
 import { api, ApiError, type CompanyDetail, type CountryPresence, type RegisterRecord } from "@/lib/api";
 import {
@@ -28,35 +28,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const c = await api.company(id);
     return {
-      title: `${c.name} · Visa Sponsor Directory`,
+      title: c.name,
       description: `Where ${c.name} can sponsor work visas, from official registers and USCIS H-1B data.`,
     };
   } catch {
-    return { title: "Company not found · Visa Sponsor Directory" };
+    return { title: "Company not found" };
   }
 }
 
 // The header and footer are a static shell; the company streams in once its id is known.
 export default function CompanyPage({ params }: Props) {
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
-      <header className="mb-6 flex items-center justify-between gap-4">
-        <Link href="/" className="text-sm text-muted underline-offset-4 hover:text-fg hover:underline">
-          ← Visa Sponsor Directory
-        </Link>
-        <ThemeToggle />
-      </header>
+    <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
+      <Link href="/" className="text-sm text-muted underline-offset-4 hover:text-fg hover:underline">
+        ← All companies
+      </Link>
 
-      <Suspense fallback={<CompanySkeleton />}>
-        {params.then(({ id }) => (
-          <Company id={id} />
-        ))}
-      </Suspense>
-
-      <footer className="mt-12 border-t border-border pt-4 text-xs text-muted">
-        A sponsor directory, not a job board: a listing doesn’t mean the company is hiring. Always confirm a
-        company’s status with the official source before relying on it.
-      </footer>
+      <div className="mt-6">
+        <Suspense fallback={<CompanySkeleton />}>
+          {params.then(({ id }) => (
+            <Company id={id} />
+          ))}
+        </Suspense>
+      </div>
     </div>
   );
 }

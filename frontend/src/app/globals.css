@@ -13,49 +13,54 @@
   }
 }
 
-/* Colour tokens. Light by default; dark follows the OS unless the user picked a theme
-   (data-theme on <html>, set by ThemeToggle and the inline script in layout.tsx). */
+/* Landfall palette: warm paper and ink, one deep-green accent. Light by default; dark follows
+   the OS unless the user picked a theme (data-theme on <html>, set by ThemeToggle and the inline
+   script in layout.tsx). Text colours meet WCAG AA on bg, surface and subtle. --chart is
+   validated (lightness band, chroma, 3:1 vs surface) with the dataviz palette validator. */
 :root {
-  --bg: #fafaf9;
-  --surface: #ffffff;
-  --subtle: #f5f5f4;
-  --fg: #1c1917;
-  --muted: #6b6560;
-  --border: #e7e5e4;
-  --accent: #0f766e;
-  --positive: #15803d;
-  --danger: #b91c1c;
-  --chart: #0d9488; /* chart marks: validated (lightness band, chroma, contrast) on --surface */
+  --bg: #f7f5f0;
+  --surface: #fffefb;
+  --subtle: #efece5;
+  --fg: #1b1a17;
+  --muted: #67625a;
+  --border: #e3dfd6;
+  --accent: #1f5e4b;
+  --accent-fg: #fffefb; /* text on a filled accent */
+  --positive: #2a7048;
+  --danger: #b3261e;
+  --chart: #16805c;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0c0a09;
-    --surface: #161412;
-    --subtle: #1f1c1a;
-    --fg: #f5f5f4;
-    --muted: #a8a29e;
-    --border: #2e2a27;
-    --accent: #2dd4bf;
-    --positive: #4ade80;
-    --danger: #f87171;
-    --chart: #20a394;
+    --bg: #12110f;
+    --surface: #1a1917;
+    --subtle: #23211e;
+    --fg: #edeae3;
+    --muted: #a39e94;
+    --border: #2f2c28;
+    --accent: #86cdb0;
+    --accent-fg: #12110f;
+    --positive: #86cf9f;
+    --danger: #f2a39b;
+    --chart: #4fa987;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #0c0a09;
-  --surface: #161412;
-  --subtle: #1f1c1a;
-  --fg: #f5f5f4;
-  --muted: #a8a29e;
-  --border: #2e2a27;
-  --accent: #2dd4bf;
-  --positive: #4ade80;
-  --danger: #f87171;
-  --chart: #20a394;
+  --bg: #12110f;
+  --surface: #1a1917;
+  --subtle: #23211e;
+  --fg: #edeae3;
+  --muted: #a39e94;
+  --border: #2f2c28;
+  --accent: #86cdb0;
+  --accent-fg: #12110f;
+  --positive: #86cf9f;
+  --danger: #f2a39b;
+  --chart: #4fa987;
   color-scheme: dark;
 }
 
@@ -67,13 +72,31 @@
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
   --color-positive: var(--positive);
   --color-danger: var(--danger);
   --color-chart: var(--chart);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* next/font sets --font-inter and --font-instrument-serif on <html> (layout.tsx). */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, "Times New Roman", serif;
 }
 
 body {
   background: var(--bg);
   color: var(--fg);
+  font-feature-settings: "cv11", "ss01"; /* Inter: single-storey a, open digits */
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+:focus-visible {
+  outline-color: var(--accent);
 }

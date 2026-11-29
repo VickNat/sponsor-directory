@@ -3,7 +3,6 @@ import { Suspense } from "react";
 
 import { ErrorPanel, Results, ResultsSkeleton } from "@/components/Results";
 import { FilterBar } from "@/components/FilterBar";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { api, ApiError, type Changes, type CompanyListPage, type IngestionHealth, type SourceHealth } from "@/lib/api";
 import { countryName, formatDate, formatNumber, isoDateDaysAgo, parseFilters } from "@/lib/format";
 
@@ -13,13 +12,12 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 // request (search params, live counts) streams in inside <Suspense>.
 export default function Home({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">
-      <header className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">Visa Sponsor Directory</h1>
-          <p className="mt-1 text-sm text-muted">Companies that sponsor work visas in the UK, the Netherlands, Denmark and the US, from official government data.</p>
-        </div>
-        <ThemeToggle />
+    <div className="mx-auto max-w-6xl px-4 pt-12 sm:px-6 sm:pt-16">
+      <header className="mb-8">
+        <h1 className="font-serif text-4xl leading-[1.05] tracking-tight text-fg sm:text-6xl">
+          Companies that can sponsor your work visa
+        </h1>
+        <p className="mt-3 text-muted">United Kingdom · Netherlands · Denmark · United States, from official government data.</p>
       </header>
 
       <Suspense fallback={<HeaderStatsSkeleton />}>
@@ -39,10 +37,6 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
       <Suspense fallback={<ResultsSkeleton />}>
         <Directory searchParams={searchParams} />
       </Suspense>
-
-      <footer className="mt-12 border-t border-border pt-4 text-xs text-muted">
-        Data from the UK, Dutch and Danish sponsor registers (refreshed daily) and the USCIS H-1B Employer Data Hub. Always confirm a company’s status with the official source before relying on it.
-      </footer>
     </div>
   );
 }
