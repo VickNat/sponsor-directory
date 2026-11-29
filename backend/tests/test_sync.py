@@ -120,15 +120,20 @@ def test_sync_copies_decisions_by_identity_and_mirrors_uscis(source, target, mig
                                    ("us_uscis", "rejected"): 1})
     assert r.missing_records == ["test: Old Gone Ltd"]
     assert (r.petitioners, r.petitioner_years, r.tax_ids, r.us_signals) == (1, 2, 1, 2)
-    assert r.map.links_changed == 1 and r.map.singletons_deleted == 1
+    assert r.map is None  # re-mapping is left to the target's next refresh run
 
     with target() as t:
-        apple = linked_company(t, "Apple (UK) Limited")
-        assert apple.canonical_name == "Apple"  # the approval moved the record onto the seed
         [decided] = t.scalars(select(MatchCandidate).where(MatchCandidate.source == "test")).all()
         assert decided.status is ReviewStatus.approved
         assert decided.source_ref == str(record_id(t, "Apple (UK) Limited"))  # the target's id
-        assert not review.pending(t)
+        assert not review.pending(t)  # the pending item for the decided pair is gone
+        assert linked_company(t, "Apple (UK) Limited").seed_key is None  # until the next map
+
+        report = map_registers(t)  # what the refresh workflow does next
+        t.commit()
+        assert report.links_changed == 1 and report.singletons_deleted == 1 and report.review_queued == 0
+        apple = linked_company(t, "Apple (UK) Limited")
+        assert apple.canonical_name == "Apple"  # the approval moved the record onto the seed
 
         google = company_id(t, "Google")
         [pet] = t.scalars(select(USCISPetitioner)).all()  # META COMPANY is gone: a mirror
@@ -142,9 +147,16 @@ def test_sync_copies_decisions_by_identity_and_mirrors_uscis(source, target, mig
         assert t.get(CanonicalCompany, google).sponsor_countries == "GB,US"
 
 
+def test_remap_applies_the_merges_in_the_same_transaction(source, target, migrated_engine):
+    r = sync.run(source, migrated_engine, remap=True)
+    assert r.map.links_changed == 1 and r.map.singletons_deleted == 1 and r.map.review_queued == 0
+    with target() as t:
+        assert linked_company(t, "Apple (UK) Limited").canonical_name == "Apple"
+
+
 def test_sync_is_idempotent(source, target, migrated_engine):
-    sync.run(source, migrated_engine)
-    again = sync.run(source, migrated_engine)
+    sync.run(source, migrated_engine, remap=True)
+    again = sync.run(source, migrated_engine, remap=True)
     assert again.map.links_changed == 0 and again.map.review_queued == 0
     with target() as t:
         assert t.scalar(select(func.count()).select_from(MatchCandidate)) == 3
@@ -153,7 +165,7 @@ def test_sync_is_idempotent(source, target, migrated_engine):
 
 
 def test_dry_run_writes_nothing(source, target, migrated_engine):
-    r = sync.run(source, migrated_engine, dry_run=True)
+    r = sync.run(source, migrated_engine, dry_run=True, remap=True)
     assert r.petitioners == 1 and r.map.links_changed == 1  # reports what would happen
     with target() as t:
         assert set(t.scalars(select(USCISPetitioner.name))) == {"META COMPANY"}

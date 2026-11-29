@@ -10,9 +10,11 @@ matched by natural keys:
 - USCIS names by name
 
 The target's decided review items and its USCIS rows are replaced by the source's: production makes
-no decisions and discovers no names of its own. Then the target re-maps its registers (so approved
-records move onto their seed company) and rebuilds US signals. Everything happens in one target
-transaction, so a dry run rolls it all back. Safe to re-run.
+no decisions and discovers no names of its own. Then the target's US signals are rebuilt. Approved
+register records move onto their seed company at the target's next `map` (the daily refresh job
+runs one), or now with `remap=True`. Re-mapping reads and rewrites ~100 MB, which is slow from far
+away and better done next to the database. Everything happens in one target transaction, so a dry
+run rolls it all back. Safe to re-run.
 """
 
 from collections import Counter
@@ -71,10 +73,10 @@ def check_migrated(engine: Engine) -> None:
                         "Run `alembic upgrade head` on it first (the refresh workflow does).")
 
 
-def run(source: Engine, target: Engine, dry_run: bool = False) -> SyncReport:
+def run(source: Engine, target: Engine, dry_run: bool = False, remap: bool = False) -> SyncReport:
     check_migrated(target)
     with Session(source) as src, Session(target, expire_on_commit=False) as dst:
-        report = sync(src, dst)
+        report = sync(src, dst, remap=remap)
         if dry_run:
             dst.rollback()
         else:
@@ -82,7 +84,7 @@ def run(source: Engine, target: Engine, dry_run: bool = False) -> SyncReport:
     return report
 
 
-def sync(src: Session, dst: Session) -> SyncReport:
+def sync(src: Session, dst: Session, remap: bool = False) -> SyncReport:
     r = SyncReport()
     target_seed = dict(dst.execute(
         select(CanonicalCompany.seed_key, CanonicalCompany.id).where(CanonicalCompany.seed_key.is_not(None))
@@ -101,7 +103,8 @@ def sync(src: Session, dst: Session) -> SyncReport:
     _sync_decisions(src, dst, company, r)
     _sync_uscis(src, dst, company, r)
     dst.flush()
-    r.map = map_registers(dst)
+    if remap:
+        r.map = map_registers(dst)
     r.us_signals = uscis.rebuild_us_signals(dst)
     return r
 

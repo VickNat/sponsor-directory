@@ -27,7 +27,8 @@
 
   Production:
     uv run python -m app.cli sync --dry-run     # copy review decisions + USCIS data to
-    uv run python -m app.cli sync               #   SYNC_TARGET_URL (backend/.env), then re-map
+    uv run python -m app.cli sync               #   SYNC_TARGET_URL (backend/.env); its next map
+                                                #   (or --map) applies approved register merges
 """
 
 import argparse
@@ -493,11 +494,12 @@ def cmd_sync(args: argparse.Namespace) -> int:
     print(f"Syncing review decisions + USCIS data to {where}{' (dry run)' if args.dry_run else ''}...")
     t0 = time.monotonic()
     try:
-        r = sync.run(engine, target, dry_run=args.dry_run)
+        r = sync.run(engine, target, dry_run=args.dry_run, remap=args.map)
     except sync.SyncError as exc:
         sys.exit(str(exc))
     if not args.dry_run:
-        vacuum(MAPPING_TABLES + sync.US_TABLES, bind=target)
+        vacuum((MAPPING_TABLES if args.map else ["sponsorship_signals", "canonical_companies"])
+               + sync.US_TABLES, bind=target)
 
     by_source = {f"{source} {status}": n for (source, status), n in sorted(r.decisions.items())}
     print(f"Review decisions copied: {sum(r.decisions.values()):,} {by_source}")
@@ -510,9 +512,13 @@ def cmd_sync(args: argparse.Namespace) -> int:
               f"USCIS names skipped {r.skipped_petitioners:,}")
     print(f"USCIS: {r.petitioners:,} filing names, {r.petitioner_years:,} yearly counts, "
           f"{r.tax_ids:,} Tax IDs (the target's were replaced)")
-    print("Then on the target:")
-    _print_map_report(r.map)
-    print(f"  US signals rebuilt: {r.us_signals:,}")
+    print(f"US signals rebuilt on the target: {r.us_signals:,}")
+    if r.map:
+        print("Re-mapped the target:")
+        _print_map_report(r.map)
+    else:
+        print("Approved register merges apply at the target's next `map`: the refresh workflow "
+              "(daily, or Run workflow), or re-run with --map.")
     print(f"{'Dry run: rolled back, nothing written' if args.dry_run else 'Committed'} "
           f"({time.monotonic() - t0:.0f}s).")
     return 0
@@ -580,6 +586,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_sync = sub.add_parser("sync", help="copy review decisions + USCIS data to SYNC_TARGET_URL")
     p_sync.add_argument("--dry-run", action="store_true", help="do everything, then roll back")
+    p_sync.add_argument("--map", action="store_true",
+                        help="also re-map the target's registers now (reads ~100 MB; slow from afar)")
     p_sync.set_defaults(func=cmd_sync)
 
     args = parser.parse_args(argv)
