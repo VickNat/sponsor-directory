@@ -1,0 +1,252 @@
+"""Load seed lists (S&P 500 + curated tech) into canonical companies, de-duplicated.
+
+Entries from both lists that share a key - the company name or any alias - become one company,
+e.g. S&P "Alphabet Inc. (Class A)", "Alphabet Inc. (Class C)" and tech "Google" (alias
+"Alphabet"). Re-running is idempotent: companies are keyed by seed_key.
+"""
+
+import csv
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.entities.normalize import company_key
+from app.models import (
+    CanonicalCompany,
+    CompanyAlias,
+    CompanyList,
+    CompanySourceLink,
+    MatchCandidate,
+    SponsorshipSignal,
+    utcnow,
+)
+
+SEED_DIR = Path(__file__).resolve().parent.parent / "seeds"
+SEED_LISTS = ("sp500", "tech")
+
+TECH_SUB_INDUSTRIES = {"Interactive Media & Services", "Interactive Home Entertainment"}
+
+US_STATES = {
+    "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut",
+    "Delaware", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas",
+    "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
+    "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey",
+    "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon",
+    "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah",
+    "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming",
+    "District of Columbia", "D.C.", "Washington, D.C.",
+}
+COUNTRIES = {
+    "ireland": "IE", "united kingdom": "GB", "uk": "GB", "england": "GB", "scotland": "GB",
+    "switzerland": "CH", "netherlands": "NL", "bermuda": "BM", "jersey": "JE", "canada": "CA",
+    "germany": "DE", "france": "FR", "israel": "IL", "singapore": "SG", "luxembourg": "LU",
+    "denmark": "DK", "sweden": "SE", "australia": "AU", "japan": "JP", "china": "CN",
+}
+
+
+def hq_country(location: str) -> str | None:
+    """'Saint Paul, Minnesota' -> 'US'; 'Dublin, Ireland' -> 'IE'; unknown -> None."""
+    loc = location.strip()
+    if not loc or loc.lower() == "none":
+        return None
+    last = loc.split(",")[-1].strip()
+    if last in US_STATES or loc.endswith("D.C."):
+        return "US"
+    return COUNTRIES.get(last.lower())
+
+
+@dataclass
+class SeedCompany:
+    name: str
+    names: set[str] = field(default_factory=set)  # every name seen for it (incl. aliases)
+    lists: set[str] = field(default_factory=set)
+    hq_country: str | None = None
+    is_tech: bool = False
+    sector: str | None = None
+    ticker: str | None = None
+    from_tech_list: bool = False
+
+    def keys(self) -> set[str]:
+        return {k for k in (company_key(n) for n in self.names | {self.name}) if k}
+
+
+def read_sp500(path: Path = SEED_DIR / "sp500.csv") -> list[SeedCompany]:
+    out = []
+    with path.open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            name = re.sub(r"\s*\(Class [A-Z]\)\s*$", "", r["Security"]).strip()
+            out.append(
+                SeedCompany(
+                    name=name,
+                    names={name},
+                    lists={"sp500"},
+                    hq_country=hq_country(r["Headquarters Location"]),
+                    is_tech=r["GICS Sector"] == "Information Technology"
+                    or r["GICS Sub-Industry"] in TECH_SUB_INDUSTRIES,
+                    sector=r["GICS Sector"] or None,
+                    ticker=r["Symbol"] or None,
+                )
+            )
+    return out
+
+
+def read_tech(path: Path = SEED_DIR / "tech_companies.csv") -> list[SeedCompany]:
+    out = []
+    with path.open(encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            aliases = {a.strip() for a in (r.get("aliases") or "").split(";") if a.strip()}
+            out.append(
+                SeedCompany(
+                    name=r["name"].strip(),
+                    names={r["name"].strip(), *aliases},
+                    lists={"tech"},
+                    hq_country=(r.get("hq_country") or "").strip().upper() or None,
+                    is_tech=True,
+                    from_tech_list=True,
+                )
+            )
+    return out
+
+
+def merge_seeds(entries: list[SeedCompany]) -> tuple[list[SeedCompany], list[list[str]]]:
+    """Union entries that share any key. Returns merged companies and the merge groups (>1)."""
+    parent = list(range(len(entries)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    owner: dict[str, int] = {}
+    for i, e in enumerate(entries):
+        for k in e.keys():
+            if k in owner:
+                parent[find(i)] = find(owner[k])
+            else:
+                owner[k] = i
+
+    groups: dict[int, list[SeedCompany]] = {}
+    for i, e in enumerate(entries):
+        groups.setdefault(find(i), []).append(e)
+
+    merged, merge_log = [], []
+    for members in groups.values():
+        # The curated tech name is the brand people search for ("Google", not "Alphabet").
+        lead = next((m for m in members if m.from_tech_list), members[0])
+        sp = next((m for m in members if "sp500" in m.lists), None)
+        company = SeedCompany(
+            name=lead.name,
+            names=set().union(*(m.names for m in members)),
+            lists=set().union(*(m.lists for m in members)),
+            hq_country=lead.hq_country or (sp.hq_country if sp else None),
+            is_tech=any(m.is_tech for m in members),
+            sector=sp.sector if sp else None,
+            ticker=sp.ticker if sp else None,
+            from_tech_list=any(m.from_tech_list for m in members),
+        )
+        merged.append(company)
+        if len(members) > 1:
+            merge_log.append(sorted(f"{m.name} [{'+'.join(sorted(m.lists))}]" for m in members))
+    return merged, merge_log
+
+
+@dataclass
+class SeedReport:
+    companies: int = 0
+    created: int = 0
+    updated: int = 0
+    tech: int = 0
+    sp500: int = 0
+    both: int = 0
+    aliases: int = 0
+    dropped_from_lists: int = 0
+    merges: list[list[str]] = field(default_factory=list)
+
+
+def load_seeds(session: Session) -> SeedReport:
+    merged, merges = merge_seeds(read_sp500() + read_tech())
+    report = SeedReport(merges=merges)
+    existing = {
+        c.seed_key: c
+        for c in session.scalars(select(CanonicalCompany).where(CanonicalCompany.seed_key.is_not(None)))
+    }
+    seen: set[str] = set()
+
+    for s in merged:
+        key = company_key(s.name)
+        seen.add(key)
+        company = existing.get(key)
+        if company is None:
+            company = CanonicalCompany(seed_key=key, created_at=utcnow())
+            session.add(company)
+            report.created += 1
+        else:
+            report.updated += 1
+        company.canonical_name = s.name
+        company.name_key = key
+        company.hq_country = s.hq_country
+        company.is_tech = s.is_tech
+        company.sector = s.sector
+        company.ticker = s.ticker
+        company.updated_at = utcnow()
+        session.flush()
+
+        session.execute(
+            delete(CompanyList).where(
+                CompanyList.company_id == company.id, CompanyList.list_key.in_(SEED_LISTS)
+            )
+        )
+        session.add_all(CompanyList(company_id=company.id, list_key=lk) for lk in sorted(s.lists))
+
+        # Seed aliases: every other name from the merged entries (alias_key unique per company).
+        wanted = {}
+        for n in sorted(s.names):
+            k = company_key(n)
+            if k and k != key:
+                wanted.setdefault(k, n)
+        have = {
+            a.alias_key: a
+            for a in session.scalars(
+                select(CompanyAlias).where(
+                    CompanyAlias.company_id == company.id, CompanyAlias.source == "seed"
+                )
+            )
+        }
+        for k, a in have.items():
+            if k not in wanted:
+                session.delete(a)
+        for k, n in wanted.items():
+            if k not in have:
+                session.add(CompanyAlias(company_id=company.id, alias=n, alias_key=k, source="seed"))
+        report.aliases += len(wanted)
+
+        report.companies += 1
+        report.tech += s.is_tech
+        report.sp500 += "sp500" in s.lists
+        report.both += {"sp500", "tech"} <= s.lists
+
+    # Companies no longer produced by the seed files (removed from a list, or their key changed):
+    # delete them if nothing refers to them yet; otherwise keep them as ordinary companies.
+    for key, company in existing.items():
+        if key in seen:
+            continue
+        referenced = any(
+            session.scalar(select(model.id).where(model.company_id == company.id).limit(1))
+            for model in (CompanySourceLink, SponsorshipSignal, MatchCandidate)
+        )
+        if referenced:
+            session.execute(
+                delete(CompanyList).where(
+                    CompanyList.company_id == company.id, CompanyList.list_key.in_(SEED_LISTS)
+                )
+            )
+            company.seed_key = None
+        else:
+            session.delete(company)
+        report.dropped_from_lists += 1
+    session.flush()
+    return report

@@ -7,6 +7,14 @@
     uv run python -m app.cli ingest uk          # fetch + store with change detection
     uv run python -m app.cli ingest uk --force  # skip the row-drop health check
     uv run python -m app.cli runs               # recent ingestion runs
+
+  v2 entity resolution:
+    uv run python -m app.cli seed               # load S&P 500 + tech seed lists (idempotent)
+    uv run python -m app.cli resolve "Google UK Ltd" "Apple (UK) Limited"
+    uv run python -m app.cli match-preview uk   # dry run: how seeds match the UK register
+    uv run python -m app.cli review list        # pending review items
+    uv run python -m app.cli review approve 12 13 | review reject 14
+    uv run python -m app.cli review export pending.csv | review import pending.csv
 """
 
 import argparse
@@ -174,6 +182,129 @@ def cmd_runs(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_seed(_args: argparse.Namespace) -> int:
+    from app.db import session_scope
+    from app.entities.seeds import load_seeds
+
+    with session_scope() as s:
+        r = load_seeds(s)
+    print(f"Seeded {r.companies:,} canonical companies ({r.created:,} new, {r.updated:,} updated)")
+    print(f"  S&P 500: {r.sp500:,}   tech: {r.tech:,}   on both lists: {r.both:,}   aliases: {r.aliases:,}")
+    if r.dropped_from_lists:
+        print(f"  {r.dropped_from_lists:,} previously seeded companies are no longer on any seed list")
+    print(f"  merged groups ({len(r.merges)}):")
+    for group in r.merges:
+        print("    " + "  +  ".join(group))
+    return 0
+
+
+def _resolver_and_names():
+    from app.db import SessionLocal
+    from app.entities.resolver import Resolver
+    from app.models import CanonicalCompany
+
+    with SessionLocal() as s:
+        resolver = Resolver.from_db(s)
+        names = dict(s.execute(select(CanonicalCompany.id, CanonicalCompany.canonical_name)).all())
+    if not len(resolver):
+        sys.exit("No seeded companies yet. Run: uv run python -m app.cli seed")
+    return resolver, names
+
+
+def cmd_resolve(args: argparse.Namespace) -> int:
+    from app.entities.normalize import company_key
+
+    resolver, names = _resolver_and_names()
+    for raw in args.names:
+        cands = resolver.match_name(raw)
+        print(f"{raw!r}  ->  key {company_key(raw)!r}")
+        if not cands:
+            print("    no match")
+        for c in cands[:5]:
+            print(f"    {c.tier.upper():<6} {c.method:<6} {c.score:>5.0f}  {names[c.company_id]}  (via {c.matched_key!r})")
+    return 0
+
+
+def cmd_match_preview(args: argparse.Namespace) -> int:
+    from collections import defaultdict
+
+    from app.db import SessionLocal
+    from app.entities.normalize import AUTO
+    from app.models import Company, Status
+
+    resolver, names = _resolver_and_names()
+    country = {"uk": "GB"}.get(args.country.lower(), args.country.upper())
+    auto: dict[int, list[str]] = defaultdict(list)
+    review: dict[int, list[tuple[str, str]]] = defaultdict(list)
+    scanned = 0
+    with SessionLocal() as s:
+        rows = s.execute(
+            select(Company.name, Company.city).where(
+                Company.country == country, Company.status == Status.active
+            )
+        )
+        for name, city in rows:
+            scanned += 1
+            for c in resolver.match_name(name):
+                label = f"{name} ({city})" if city else name
+                if c.tier == AUTO:
+                    auto[c.company_id].append(label)
+                else:
+                    review[c.company_id].append((label, c.method))
+    seeds = len(resolver)
+    found = set(auto) | set(review)
+    print(f"Scanned {scanned:,} active {country} register companies against {seeds:,} seeds (dry run)")
+    print(f"  seeds with an automatic match: {len(auto):,}  ({len(auto) / seeds:.0%})")
+    print(f"  seeds with only review candidates: {len(set(review) - set(auto)):,}")
+    print(f"  seeds with no candidate at all: {seeds - len(found):,}")
+    print(f"  automatic links: {sum(map(len, auto.values())):,}   review items: {sum(map(len, review.values())):,}")
+    by_name = {v: k for k, v in names.items()}
+    print("\nSpot checks:")
+    for n in args.spot or []:
+        cid = by_name.get(n)
+        if cid is None:
+            print(f"  {n}: not a seeded company")
+            continue
+        a, r = auto.get(cid, []), review.get(cid, [])
+        print(f"  {n}: {len(a)} auto, {len(r)} review")
+        for label in a[: args.show]:
+            print(f"      AUTO    {label}")
+        for label, method in r[: args.show]:
+            print(f"      REVIEW  {label}  [{method}]")
+    busiest = sorted(review.items(), key=lambda kv: -len(kv[1]))[:8]
+    print("\nMost review items (likely name collisions):")
+    for cid, items in busiest:
+        print(f"  {names[cid]:<28} {len(items):>4}  e.g. {', '.join(l for l, _ in items[:3])}")
+    return 0
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from app.db import session_scope
+    from app.entities import review
+    from app.models import ReviewStatus
+
+    with session_scope() as s:
+        if args.action == "list":
+            rows = review.pending(s, args.source, args.limit)
+            if not rows:
+                print("Nothing pending.")
+            for mc, company in rows:
+                print(f"{mc.id:>6}  {company[:26]:<26} <- {mc.source_name[:44]:<44} {mc.source:<12} {mc.method:<6} {mc.score:>4.0f}")
+        elif args.action in ("approve", "reject"):
+            status = ReviewStatus.approved if args.action == "approve" else ReviewStatus.rejected
+            n = review.decide(s, [int(x) for x in args.items], status)
+            print(f"{args.action}d {n} item(s)")
+        elif args.action == "export":
+            n = review.export_csv(s, Path(args.items[0]), args.source)
+            print(f"Wrote {n} pending item(s) to {args.items[0]}; fill the 'decision' column, then import it")
+        elif args.action == "import":
+            a, r, skipped = review.import_csv(s, Path(args.items[0]))
+            print(f"approved {a}, rejected {r}, left pending {skipped}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -199,6 +330,28 @@ def main(argv: list[str] | None = None) -> int:
     p_runs.add_argument("--source")
     p_runs.add_argument("--limit", type=int, default=10)
     p_runs.set_defaults(func=cmd_runs)
+
+    sub.add_parser("seed", help="load seed lists into canonical companies").set_defaults(func=cmd_seed)
+
+    p_resolve = sub.add_parser("resolve", help="show how names resolve to canonical companies")
+    p_resolve.add_argument("names", nargs="+")
+    p_resolve.set_defaults(func=cmd_resolve)
+
+    p_preview = sub.add_parser("match-preview", help="dry run: match seeds against a register")
+    p_preview.add_argument("country", help="register country code, e.g. uk/gb")
+    p_preview.add_argument("--show", type=int, default=6, help="examples per spot-checked company")
+    p_preview.add_argument(
+        "--spot", nargs="*",
+        default=["Google", "Amazon", "Apple", "Meta", "Microsoft", "Goldman Sachs", "Tata Consultancy Services", "Arm"],
+    )
+    p_preview.set_defaults(func=cmd_match_preview)
+
+    p_review = sub.add_parser("review", help="work through uncertain matches")
+    p_review.add_argument("action", choices=["list", "approve", "reject", "export", "import"])
+    p_review.add_argument("items", nargs="*", help="ids (approve/reject) or a CSV path (export/import)")
+    p_review.add_argument("--source")
+    p_review.add_argument("--limit", type=int, default=50)
+    p_review.set_defaults(func=cmd_review)
 
     args = parser.parse_args(argv)
     logging.basicConfig(

@@ -12,12 +12,16 @@ import enum
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    JSON,
+    Boolean,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Index,
     Integer,
     MetaData,
+    PrimaryKeyConstraint,
     String,
     Text,
     TypeDecorator,
@@ -196,4 +200,166 @@ class ChangeEvent(Base):
     __table_args__ = (
         Index("ix_change_events_occurred_entity", "occurred_at", "entity"),
         Index("ix_change_events_company", "company_id"),
+    )
+
+
+# =================================================================================================
+# v2 canonical layer. The tables above are the *source* layer: what each register says, with
+# change detection. The tables below resolve those records (and US filings) into one canonical
+# company per real-world employer. See app/entities/.
+# =================================================================================================
+
+
+class ReviewStatus(str, enum.Enum):
+    pending = "pending"
+    approved = "approved"
+    rejected = "rejected"
+
+
+class CanonicalCompany(Base):
+    __tablename__ = "canonical_companies"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    canonical_name: Mapped[str] = mapped_column(String(512))
+    name_key: Mapped[str] = mapped_column(String(512))  # app.entities.normalize.company_key
+    # Set for companies created from a seed list; stable identity across re-seeding.
+    seed_key: Mapped[str | None] = mapped_column(String(512), unique=True)
+    hq_country: Mapped[str | None] = mapped_column(String(2))
+    is_tech: Mapped[bool] = mapped_column(Boolean, default=False)
+    sector: Mapped[str | None] = mapped_column(String(128))  # e.g. GICS sector for S&P 500
+    ticker: Mapped[str | None] = mapped_column(String(16))
+    website: Mapped[str | None] = mapped_column(String(1024))
+    careers_url: Mapped[str | None] = mapped_column(String(1024))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
+
+    aliases: Mapped[list["CompanyAlias"]] = relationship(
+        back_populates="company", cascade="all, delete-orphan", passive_deletes=True
+    )
+    lists: Mapped[list["CompanyList"]] = relationship(
+        back_populates="company", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    __table_args__ = (
+        Index("ix_canonical_companies_name_key", "name_key"),
+        Index("ix_canonical_companies_is_tech", "is_tech"),
+    )
+
+
+class CompanyList(Base):
+    """Membership of a curated list: "sp500", "tech" (and later e.g. "fortune500")."""
+
+    __tablename__ = "company_lists"
+
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("canonical_companies.id", ondelete="CASCADE")
+    )
+    list_key: Mapped[str] = mapped_column(String(32))
+
+    company: Mapped[CanonicalCompany] = relationship(back_populates="lists")
+
+    __table_args__ = (
+        PrimaryKeyConstraint("company_id", "list_key", name="pk_company_lists"),
+        Index("ix_company_lists_list_key", "list_key"),
+    )
+
+
+class CompanyAlias(Base):
+    """A name this company is known or files under. alias_key is what matching compares."""
+
+    __tablename__ = "company_aliases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("canonical_companies.id", ondelete="CASCADE")
+    )
+    alias: Mapped[str] = mapped_column(String(512))
+    alias_key: Mapped[str] = mapped_column(String(512))
+    source: Mapped[str] = mapped_column(String(32))  # seed | uk_register | nl_ind | us_uscis | manual
+
+    company: Mapped[CanonicalCompany] = relationship(back_populates="aliases")
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "alias_key", name="uq_company_aliases_company_key"),
+        Index("ix_company_aliases_alias_key", "alias_key"),
+    )
+
+
+class CompanySourceLink(Base):
+    """Which canonical company a source-register record belongs to (at most one)."""
+
+    __tablename__ = "company_source_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("canonical_companies.id", ondelete="CASCADE")
+    )
+    source_company_id: Mapped[int] = mapped_column(
+        ForeignKey("companies.id", ondelete="CASCADE"), unique=True
+    )
+    method: Mapped[str] = mapped_column(String(16))  # exact | alias | approved | manual | singleton
+    score: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (Index("ix_company_source_links_company", "company_id"),)
+
+
+class SponsorshipSignal(Base):
+    """One piece of evidence that a company sponsors in a country.
+
+    year = 0 means "current status" (registers); US filings carry the fiscal year. US volumes are
+    USCIS *decisions*, not filings: approvals_new = new-employment approvals, approvals_total = all
+    approval categories, denials_total = all denial categories.
+    """
+
+    __tablename__ = "sponsorship_signals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("canonical_companies.id", ondelete="CASCADE")
+    )
+    source: Mapped[str] = mapped_column(String(32))  # uk_register | nl_ind | dk_siri | us_uscis
+    country: Mapped[str] = mapped_column(String(2))
+    can_sponsor: Mapped[bool] = mapped_column(Boolean, default=True)
+    year: Mapped[int] = mapped_column(Integer, default=0)
+    approvals_new: Mapped[int | None] = mapped_column(Integer)
+    approvals_total: Mapped[int | None] = mapped_column(Integer)
+    denials_total: Mapped[int | None] = mapped_column(Integer)
+    median_salary: Mapped[int | None] = mapped_column(Integer)  # reserved (DOL LCA, not in v2)
+    details: Mapped[dict | None] = mapped_column(JSON)  # e.g. UK routes/ratings, petitioner names
+    source_url: Mapped[str | None] = mapped_column(String(1024))
+    last_updated: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "source", "country", "year", name="uq_signals_identity"),
+        Index("ix_sponsorship_signals_country_source", "country", "source"),
+    )
+
+
+class MatchCandidate(Base):
+    """A proposed source-name -> canonical-company match waiting for (or after) human review.
+
+    Decisions persist, so re-running matching never re-asks about a rejected pair.
+    """
+
+    __tablename__ = "match_candidates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("canonical_companies.id", ondelete="CASCADE")
+    )
+    source: Mapped[str] = mapped_column(String(32))
+    source_ref: Mapped[str] = mapped_column(String(128))  # source record id or petitioner name
+    source_name: Mapped[str] = mapped_column(String(512))
+    method: Mapped[str] = mapped_column(String(16))  # exact | prefix | fuzzy
+    score: Mapped[float] = mapped_column(Float)
+    status: Mapped[ReviewStatus] = mapped_column(
+        _enum(ReviewStatus, "review_status"), default=ReviewStatus.pending
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "source", "source_ref", name="uq_match_candidates_pair"),
+        Index("ix_match_candidates_status", "status"),
     )

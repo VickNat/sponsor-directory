@@ -144,6 +144,34 @@ Each run streams the source into one transaction, stamped with the run's timesta
   `change_events`.
 - One ingestion runs at a time. A run left `running` for over 30 minutes is treated as crashed.
 
+### Company entities (v2, in progress on branch `v2`)
+
+v2 turns the directory company-centric. A **canonical company** gathers sponsorship signals from
+every source, so "Google LLC", "Google UK Ltd" and "Google Netherlands B.V." become one entity.
+
+```bash
+uv run python -m app.cli seed               # S&P 500 + curated tech list -> canonical companies
+uv run python -m app.cli resolve "Google Netherlands B.V." "Apple Europe Limited"
+uv run python -m app.cli match-preview uk   # dry run: how seed companies match the UK register
+uv run python -m app.cli review export pending.csv   # fill 'decision' (approve/reject)...
+uv run python -m app.cli review import pending.csv   # ...then import; decisions persist
+```
+
+- **Seeds** (`backend/app/seeds/`): the S&P 500 (public domain, an open stand-in for the Fortune
+  500) plus a curated tech list (`tech_companies.csv`). Duplicates across the two lists are merged
+  through shared names or aliases.
+- **Matching** (`backend/app/entities/`): names are reduced to a key. The key strips legal forms
+  for many countries, country words and structural words ("Group", "Holdings"), while keeping
+  "Bank *of America*" intact. A match then lands in one of two tiers:
+  - **Automatic:** multi-word keys, and distinctive single-word names from the curated tech list
+    ("Google").
+  - **Review queue:** everything uncertain. That covers ambiguous names (Apple, Arm, Wise), S&P
+    names that shrink to a common word (Dover, Carrier), "brand + more words" subsidiaries
+    ("Amazon UK Services") and near-identical spellings.
+- **Tables:** `canonical_companies`, `company_aliases`, `company_lists`, `company_source_links`,
+  `sponsorship_signals` and `match_candidates`. These sit alongside the register tables, which
+  keep their change detection and daily snapshots.
+
 ### Data model
 
 - `companies`: one organisation at one location in one country. Identity is
