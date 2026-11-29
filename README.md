@@ -168,7 +168,8 @@ uv run python -m app.cli ingest nl          # Netherlands IND recognised sponsor
 uv run python -m app.cli ingest dk          # Denmark SIRI fast-track certified companies
 uv run python -m app.cli map                # link every register record to a canonical company
 uv run python -m app.cli refresh-all        # all of the above in one go (what the daily job runs)
-uv run python -m app.cli uscis discover --file h1b_datahubexport-2022.csv h1b_datahubexport-2023.csv
+uv run python -m app.cli uscis discover --file ~/Downloads/h1b_datahubexport-20{19,20,21,22,23}.csv
+uv run python -m app.cli uscis probe --years 2024-2026   # respelled names via Tax IDs (no archive)
 uv run python -m app.cli uscis fetch --years 2019-2026   # per (filing name, year); resumable
 uv run python -m app.cli uscis signals      # US volumes -> signals (company x fiscal year)
 uv run python -m app.cli review export pending.csv   # fill 'decision' (approve/reject)...
@@ -209,15 +210,23 @@ uv run python -m app.cli review import pending.csv   # ...then import; decisions
 - **US volumes** (`app/us/uscis.py`): H-1B decisions from the USCIS H-1B Employer Data Hub, pulled
   **per company, per fiscal year**. Nothing current is bulk-downloaded. The hub can only be
   filtered by exact filing name, so it works in two steps:
-  1. **Discover names.** Match the hub's archived yearly exports (FY2022–2023, ~6 MB) against
-     our companies. uscis.gov blocks scripted downloads (Akamai), so these two files are
+  1. **Discover names.** Match the hub's archived yearly exports (FY2019–2023, 2–5 MB each)
+     against our companies. uscis.gov blocks scripted downloads (Akamai), so these files are
      downloaded by hand in a browser.
      - An automatic match is accepted.
      - An ambiguous exact match is also accepted when the filing state equals the company's
        headquarters state.
+     - A doubtful match is accepted when it was filed under one of the company's own Tax IDs from
+       a state the company files from (`taxid+state`), which catches abbreviations and typos
+       ("COGNIZANT TECH SOLUTIONS US CORP", "TATA CONCULTANCY SVCS LTD").
      - Everything else goes to review.
      - A company often has several filing names (Amazon has 5) and spellings drift by year.
        Filing abbreviations are normalised ("SVCS" becomes "services") so they all meet.
+  1b. **Probe Tax IDs.** Archive rows carry a Tax ID (last 4 digits of the employer's tax number,
+     stored in `uscis_tax_ids`). It survives respellings, and the hub can be filtered by it, so for
+     years with no archive (FY2024 on) one small query per (Tax ID, year) lists every name filed
+     under it. Four digits are shared by unrelated employers, so a name is only accepted if it
+     resolves to the same company (automatic match, or any match from a state it files from).
   2. **Fetch counts.** One query per (name, year), each capped at 2 MB and checked to be for the
      requested name and year, so a silently ignored filter can't become a bulk download.
      Resumable.

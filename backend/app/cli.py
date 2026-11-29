@@ -18,6 +18,7 @@
   US volumes (USCIS H-1B hub, per company only):
     uv run python -m app.cli uscis sizes                    # HEAD-only size check of archive files
     uv run python -m app.cli uscis discover --file ~/Downloads/h1b_datahubexport-202{2,3}.csv
+    uv run python -m app.cli uscis probe --years 2024-2026  # respelled names, via Tax IDs
     uv run python -m app.cli uscis fetch --years 2019-2026  # per (petitioner, year), resumable
     uv run python -m app.cli uscis signals | uscis status
     uv run python -m app.cli review list        # pending review items
@@ -382,8 +383,26 @@ def cmd_uscis(args: argparse.Namespace) -> int:
         print(f"Archive rows: {r.rows:,} ({r.distinct_names:,} distinct petitioner names), {where}")
         print(f"  matched to our companies: {sum(r.accepted.values()):,} names {dict(r.accepted)}")
         print(f"  new petitioner names stored: {r.new_petitioners:,}; companies with names: {r.companies:,}")
+        print(f"  Tax IDs stored or updated: {r.tax_ids:,}")
         print(f"  queued for review: {r.review_queued:,}")
         return 0
+
+    if args.action == "probe":
+        years = _year_range(args.years or ["2024-2026"])
+        with session_scope() as s:
+            r = uscis.probe(s, years, concurrency=args.concurrency,
+                            progress=lambda i, n: print(f"  {i:,}/{n:,} queries done", flush=True))
+            names = dict(s.execute(select(CanonicalCompany.id, CanonicalCompany.canonical_name)).all())
+        print(f"Probed {r.tax_ids:,} Tax IDs x {len(years)} years: {r.queries:,} queries, "
+              f"{r.failed:,} failed, {r.seconds:.0f}s")
+        print(f"  unknown names with decisions: {r.names_seen:,}; accepted {sum(r.accepted.values()):,} "
+              f"{dict(r.accepted)}; queued for review {r.review_queued:,}")
+        for cid, name, state in sorted(r.new_petitioners, key=lambda x: (names[x[0]], x[1])):
+            print(f"  + {names[cid][:26]:<26} <- {name[:50]:<50} {state or ''}")
+        for e in r.errors[:15]:
+            print(f"  ! {e}")
+        print("Next: uscis fetch (counts for the new names), then uscis signals.")
+        return 1 if r.failed and r.failed == r.queries else 0
 
     if args.action == "fetch":
         years = _year_range(args.years or ["2019-2026"])
@@ -495,7 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("refresh-all", help="ingest all sources, then seed + map").set_defaults(func=cmd_refresh_all)
 
     p_uscis = sub.add_parser("uscis", help="US H-1B volumes from the USCIS hub (per company)")
-    p_uscis.add_argument("action", choices=["sizes", "discover", "fetch", "signals", "status"])
+    p_uscis.add_argument("action", choices=["sizes", "discover", "probe", "fetch", "signals", "status"])
     p_uscis.add_argument("--years", nargs="*", help="e.g. 2022 2023 or 2019-2026")
     p_uscis.add_argument("--file", nargs="*", help="browser-downloaded h1b_datahubexport-YYYY.csv files")
     p_uscis.add_argument("--concurrency", type=int, default=2)

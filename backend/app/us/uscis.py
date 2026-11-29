@@ -12,6 +12,15 @@ Two steps:
    - Exact match REVIEW-tier, but the petitioner's state equals the company's HQ state: accepted
      ("APPLE INC" in CA for Apple).
    - Otherwise: queued for human review (source "us_uscis").
+   Archive rows also carry a "Tax ID" (last 4 digits of the employer's FEIN); the ones behind
+   each company's names are kept in uscis_tax_ids.
+
+1b. **Probe** each company's Tax IDs per fiscal year (probe()). Spellings drift between years
+   ("TATA CONSULTANCY SVCS LTD" -> "TATA CONSULTANCY SERVICES LIMITED") and FY2024+ has no
+   archive, but the Tax ID stays put and the hub can be filtered by it: one small response per
+   (Tax ID, year) lists every name filed under it. Four digits are shared by unrelated employers,
+   so a name is accepted only if it resolves to the same company (an AUTO match, or any match
+   filed in a state the company already files from); other matches go to review.
 
 2. **Fetch** decisions per (petitioner name, fiscal year) from the hub's dashboard CSV export,
    filtered by name and year. Each response is a few KB, capped at QUERY_MAX_BYTES and checked to
@@ -22,7 +31,6 @@ Counts are USCIS *decisions* (approvals/denials) on petitions, by federal fiscal
 """
 
 import csv
-import io
 import logging
 import threading
 import time
@@ -33,7 +41,7 @@ from dataclasses import dataclass, field
 from urllib.parse import quote
 
 import httpx
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -48,6 +56,7 @@ from app.models import (
     SponsorshipSignal,
     USCISPetitioner,
     USCISPetitionerYear,
+    USCISTaxID,
     utcnow,
 )
 
@@ -62,6 +71,9 @@ QUERY_URL = "https://bigdataanalyticspub-sb.uscis.dhs.gov/views/H1BEmployerDataH
 # them the year filter is silently ignored and the latest year is returned).
 NAME_FIELD = "Employer (Petitioner) Name"
 YEAR_FIELD = "Fiscal Year   "
+TAX_FIELD = "Tax ID"
+# Probe a company's Tax IDs with at least this many archive approvals, plus its biggest one.
+PROBE_MIN_APPROVALS = 10
 
 ARCHIVE_MAX_BYTES = 50 * 2**20
 QUERY_MAX_BYTES = 2 * 2**20
@@ -112,6 +124,7 @@ class ArchiveRow:
     state: str | None
     city: str | None
     approvals: int
+    tax_id: str | None = None
 
 
 def stream_archive(client: httpx.Client, fy: int) -> Iterator[ArchiveRow]:
@@ -154,14 +167,19 @@ def _archive_rows(reader, where: str) -> Iterator[ArchiveRow]:
     i_name, i_state, i_city = col("employer"), col("state"), col("city")
     i_appr = [col("initial approval", "initial approvals"),
               col("continuing approval", "continuing approvals")]
+    i_tax = header.index("tax id") if "tax id" in header else None
+    needed = max(i_name, i_state, i_city, *i_appr, i_tax or 0)
     for row in reader:
-        if len(row) <= max(i_name, i_state, i_city, *i_appr):
+        if len(row) <= needed:
             continue
         name = " ".join(row[i_name].split())
         if not name:
             continue
         appr = sum(int(row[i] or 0) for i in i_appr if row[i].strip().isdigit())
-        yield ArchiveRow(name, row[i_state].strip() or None, row[i_city].strip() or None, appr)
+        tax = row[i_tax].strip() if i_tax is not None else ""
+        # Always 4 digits; unquoted CSVs (FY2020-2021) drop the leading zeros ("166" = "0166").
+        tax = tax.zfill(4) if tax.isdigit() and len(tax) <= 4 else None
+        yield ArchiveRow(name, row[i_state].strip() or None, row[i_city].strip() or None, appr, tax)
 
 
 @dataclass
@@ -172,6 +190,7 @@ class DiscoveryReport:
     new_petitioners: int = 0
     review_queued: int = 0
     companies: int = 0
+    tax_ids: int = 0  # (company, Tax ID) pairs stored or updated
 
 
 def discover(
@@ -198,9 +217,11 @@ def discover(
     def take(rows: Iterable[ArchiveRow]) -> None:
         for row in rows:
             report.rows += 1
-            n = names.setdefault(row.name, {"approvals": 0, "places": Counter()})
+            n = names.setdefault(row.name, {"approvals": 0, "places": Counter(), "tax": Counter()})
             n["approvals"] += row.approvals
             n["places"][(row.state, row.city)] += 1
+            if row.tax_id:
+                n["tax"][row.tax_id] += row.approvals
 
     if files:
         for path in files:
@@ -218,6 +239,7 @@ def discover(
 
     existing = set(session.scalars(select(USCISPetitioner.name)))
     accepted: list[dict] = []
+    doubtful: list[tuple] = []
     to_review: list[tuple[str, str, object]] = []
     if files:
         from pathlib import Path
@@ -241,17 +263,41 @@ def discover(
         elif len(same_state) == 1:
             pick, method = same_state[0], "exact+state"
         else:
-            to_review.extend((name[:128], name, c) for c in cands)
+            doubtful.append((name, state, city, info["tax"], cands))
             continue
         report.accepted[method] += 1
         if name not in existing:
             accepted.append({"company_id": pick.company_id, "name": name, "state": state, "city": city,
                              "method": method, "discovered_from": src_label, "created_at": utcnow()})
             existing.add(name)
-
     if accepted:
         session.execute(insert(USCISPetitioner.__table__), accepted)
-    report.new_petitioners = len(accepted)
+    report.tax_ids = _store_tax_ids(session, names, src_label)
+
+    # A doubtful name filed under one of the company's own Tax IDs, from a state it files from, is
+    # the company respelled ("COGNIZANT TECH SOLUTIONS US CORP"): accept it, as probe() does.
+    own_taxes = defaultdict(set)
+    for tax, cids in probe_targets(session).items():
+        for cid in cids:
+            own_taxes[cid].add(tax)
+    states = _company_states(session)
+    respelled = []
+    for name, state, city, taxes, cands in doubtful:
+        same = [c for c in cands if set(taxes) & own_taxes[c.company_id]
+                and state and state in states[c.company_id]]
+        if len(same) == 1:
+            report.accepted["taxid+state"] += 1
+            if name not in existing:
+                respelled.append({"company_id": same[0].company_id, "name": name, "state": state,
+                                  "city": city, "method": "taxid+state", "discovered_from": src_label,
+                                  "created_at": utcnow()})
+                existing.add(name)
+        else:
+            to_review.extend((name[:128], name, c) for c in cands)
+    if respelled:
+        session.execute(insert(USCISPetitioner.__table__), respelled)
+        report.tax_ids += _store_tax_ids(session, names, src_label)
+    report.new_petitioners = len(accepted) + len(respelled)
     # Pending review items are moot for names that are now petitioners.
     known = list(session.scalars(select(USCISPetitioner.name)))
     for i in range(0, len(known), 500):
@@ -261,6 +307,210 @@ def discover(
     report.review_queued = review.queue(session, SOURCE, to_review)
     report.companies = len(set(session.scalars(select(USCISPetitioner.company_id))))
     session.flush()
+    return report
+
+
+def _company_states(session: Session) -> dict[int, set[str]]:
+    """US states each company files from (its petitioner names) or is headquartered in."""
+    states: dict[int, set[str]] = defaultdict(set)
+    for cid, state in session.execute(select(USCISPetitioner.company_id, USCISPetitioner.state)):
+        if state:
+            states[cid].add(state)
+    for cid, country, region in session.execute(
+        select(CanonicalCompany.id, CanonicalCompany.hq_country, CanonicalCompany.hq_region)
+    ):
+        if country == "US" and region:
+            states[cid].add(region)
+    return states
+
+
+def _store_tax_ids(session: Session, names: dict[str, dict], label: str) -> int:
+    """Record the Tax IDs behind every known petitioner name seen in this archive read."""
+    owner = dict(session.execute(select(USCISPetitioner.name, USCISPetitioner.company_id)).all())
+    seen: Counter = Counter()  # (company, tax id) -> approvals in this read
+    for name, info in names.items():
+        if (cid := owner.get(name)) is not None:
+            for tax, approvals in info["tax"].items():
+                seen[(cid, tax)] += approvals
+    stored = {(cid, tax): appr for cid, tax, appr in session.execute(
+        select(USCISTaxID.company_id, USCISTaxID.tax_id, USCISTaxID.approvals))}
+    t = USCISTaxID.__table__
+    new = [{"company_id": cid, "tax_id": tax, "approvals": n, "discovered_from": label,
+            "created_at": utcnow()} for (cid, tax), n in seen.items() if (cid, tax) not in stored]
+    if new:
+        session.execute(insert(t), new)
+    raised = [(k, n) for k, n in seen.items() if k in stored and n > stored[k]]
+    for (cid, tax), n in raised:  # keep the largest count any single read saw (re-reads are idempotent)
+        session.execute(update(t).where(t.c.company_id == cid, t.c.tax_id == tax).values(approvals=n))
+    return len(new) + len(raised)
+
+
+# -- 1b. Tax ID probe -----------------------------------------------------------------------------
+
+
+@dataclass
+class TaxIDName:
+    name: str
+    state: str | None
+    decisions: int  # approvals + denials, every category
+
+
+def probe_url(tax_id: str, fy: int) -> str:
+    return f"{QUERY_URL}?{quote(YEAR_FIELD, safe='')}={fy}&{quote(TAX_FIELD, safe='')}={quote(tax_id, safe='')}"
+
+
+def parse_taxid_csv(lines: Iterable[str], tax_id: str, fy: int) -> dict[str, TaxIDName]:
+    """Names in one (Tax ID, year) dashboard export. Raises if any row is for another Tax ID/year."""
+    out: dict[str, TaxIDName] = {}
+    for r in csv.DictReader(lines):
+        r = {k.strip(): v for k, v in r.items() if k}
+        got_tax, got_fy = (r.get(TAX_FIELD) or "").strip(), (r.get("Fiscal Year") or "").strip()
+        if got_tax != tax_id or got_fy != str(fy):
+            raise USCISError(f"filter not applied: asked Tax ID {tax_id} FY{fy}, got {got_tax!r} FY{got_fy}")
+        name = " ".join((r.get(NAME_FIELD) or "").split())
+        if not name:
+            continue
+        value = int((r.get("Measure Values") or "0").replace(",", "").strip() or 0)
+        entry = out.setdefault(name, TaxIDName(name, (r.get("Petitioner State") or "").strip() or None, 0))
+        entry.decisions += value
+    return out
+
+
+def fetch_taxid(client: httpx.Client, tax_id: str, fy: int) -> dict[str, TaxIDName]:
+    url = probe_url(tax_id, fy)
+    with client.stream("GET", url) as resp:
+        if resp.status_code != 200:
+            raise USCISError(f"Tax ID {tax_id} FY{fy}: HTTP {resp.status_code}")
+        return parse_taxid_csv(_capped_text(resp, QUERY_MAX_BYTES, f"Tax ID {tax_id} FY{fy}"), tax_id, fy)
+
+
+def probe_targets(session: Session) -> dict[str, set[int]]:
+    """Tax ID -> companies to probe it for: every Tax ID with PROBE_MIN_APPROVALS archive approvals,
+    plus each company's biggest one (so small filers are covered too)."""
+    targets: dict[str, set[int]] = defaultdict(set)
+    best: dict[int, tuple[int, str]] = {}
+    for cid, tax, approvals in session.execute(
+        select(USCISTaxID.company_id, USCISTaxID.tax_id, USCISTaxID.approvals)
+        .order_by(USCISTaxID.company_id, USCISTaxID.tax_id)
+    ):
+        if approvals >= PROBE_MIN_APPROVALS:
+            targets[tax].add(cid)
+        if cid not in best or approvals > best[cid][0]:
+            best[cid] = (approvals, tax)
+    for cid, (_, tax) in best.items():
+        targets[tax].add(cid)
+    return dict(targets)
+
+
+@dataclass
+class ProbeReport:
+    tax_ids: int = 0
+    queries: int = 0
+    failed: int = 0
+    names_seen: int = 0  # names with any decision, not yet known
+    accepted: Counter = field(default_factory=Counter)  # by method
+    new_petitioners: list[tuple[int, str, str | None]] = field(default_factory=list)  # (company, name, state)
+    review_queued: int = 0
+    errors: list[str] = field(default_factory=list)
+    seconds: float = 0.0
+
+
+def probe(
+    session: Session,
+    years: Iterable[int],
+    concurrency: int = 2,
+    client: httpx.Client | None = None,
+    pause: float = 0.2,
+    progress=None,
+) -> ProbeReport:
+    """Find filing names for our companies' Tax IDs in `years`; store the ones that resolve to the
+    same company as new petitioners (then `fetch` pulls their counts), queue doubtful ones."""
+    report = ProbeReport()
+    started = time.perf_counter()
+    targets = probe_targets(session)
+    report.tax_ids = len(targets)
+    todo = [(tax, fy) for tax in sorted(targets) for fy in sorted(set(years))]
+    report.queries = len(todo)
+    if not todo:
+        return report
+
+    known = set(session.scalars(select(USCISPetitioner.name)))
+    found: dict[str, tuple[TaxIDName, set[int], int]] = {}  # name -> (info, companies, first year)
+
+    owns = client is None
+    client = client or _client()
+
+    def work(item):
+        tax, fy = item
+        names = fetch_taxid(client, tax, fy)
+        time.sleep(pause)  # be polite to the dashboard server
+        return names
+
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+            futures = {pool.submit(work, item): item for item in todo}
+            for i, fut in enumerate(as_completed(futures), start=1):
+                tax, fy = futures[fut]
+                try:
+                    names = fut.result()
+                except Exception as exc:  # one bad Tax ID/year never stops the probe
+                    report.failed += 1
+                    report.errors.append(f"Tax ID {tax} FY{fy}: {exc}")
+                    continue
+                for name, info in names.items():
+                    if name in known or info.decisions == 0:
+                        continue
+                    if name in found:
+                        prev, cids, first = found[name]
+                        prev.decisions += info.decisions
+                        found[name] = (prev, cids | targets[tax], min(first, fy))
+                    else:
+                        found[name] = (info, set(targets[tax]), fy)
+                if progress and i % 50 == 0:
+                    progress(i, len(todo))
+    finally:
+        if owns:
+            client.close()
+    report.names_seen = len(found)
+
+    resolver = Resolver.from_db(session)
+    states = _company_states(session)
+    decided = {(ref, cid): status for ref, cid, status in session.execute(
+        select(MatchCandidate.source_ref, MatchCandidate.company_id, MatchCandidate.status)
+        .where(MatchCandidate.source == SOURCE, MatchCandidate.status != ReviewStatus.pending))}
+
+    accepted, to_review = [], []
+    for name, (info, cids, fy) in sorted(found.items()):
+        ref = name[:128]
+        cands = [c for c in resolver.match_name(name)
+                 if c.company_id in cids and decided.get((ref, c.company_id)) != ReviewStatus.rejected]
+        if not cands:
+            continue  # an unrelated employer that happens to share the four digits
+        approved = [c for c in cands if decided.get((ref, c.company_id)) == ReviewStatus.approved]
+        auto = [c for c in cands if c.tier == AUTO]
+        same_state = [c for c in cands if info.state and info.state in states[c.company_id]]
+        if approved:
+            pick, method = approved[0], "approved"
+        elif len(auto) == 1:
+            pick, method = auto[0], "taxid"
+        elif len(same_state) == 1:
+            pick, method = same_state[0], "taxid+state"
+        else:
+            to_review.extend((ref, name, c) for c in cands)
+            continue
+        report.accepted[method] += 1
+        report.new_petitioners.append((pick.company_id, name, info.state))
+        accepted.append({"company_id": pick.company_id, "name": name, "state": info.state,
+                         "city": None, "method": method, "discovered_from": f"hub Tax ID FY{fy}",
+                         "created_at": utcnow()})
+    if accepted:
+        session.execute(insert(USCISPetitioner.__table__), accepted)
+        session.execute(delete(MatchCandidate).where(
+            MatchCandidate.source == SOURCE, MatchCandidate.status == ReviewStatus.pending,
+            MatchCandidate.source_ref.in_([a["name"][:128] for a in accepted])))
+    report.review_queued = review.queue(session, SOURCE, to_review)
+    session.flush()
+    report.seconds = time.perf_counter() - started
     return report
 
 

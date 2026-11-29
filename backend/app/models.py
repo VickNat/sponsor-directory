@@ -413,3 +413,28 @@ class USCISPetitionerYear(Base):
     __table_args__ = (
         UniqueConstraint("petitioner_id", "fiscal_year", name="uq_uscis_petitioner_years_fy"),
     )
+
+
+class USCISTaxID(Base):
+    """A USCIS "Tax ID" (last 4 digits of the employer's FEIN) one of a company's filing names used.
+
+    The Tax ID survives spelling changes ("TATA CONSULTANCY SVCS LTD" -> "TATA CONSULTANCY SERVICES
+    LIMITED"), and the hub can be filtered by it, so probing a company's Tax IDs per year finds the
+    names it filed under in years no archive covers. Four digits are shared by unrelated employers,
+    so a name found this way must still resolve to the company.
+    """
+
+    __tablename__ = "uscis_tax_ids"
+
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("canonical_companies.id", ondelete="CASCADE")
+    )
+    tax_id: Mapped[str] = mapped_column(String(8))
+    approvals: Mapped[int] = mapped_column(Integer, default=0)  # most seen in one archive file
+    discovered_from: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("company_id", "tax_id", name="pk_uscis_tax_ids"),
+        Index("ix_uscis_tax_ids_tax_id", "tax_id"),
+    )
