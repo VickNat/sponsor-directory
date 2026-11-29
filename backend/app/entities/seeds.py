@@ -29,16 +29,20 @@ SEED_LISTS = ("sp500", "tech")
 
 TECH_SUB_INDUSTRIES = {"Interactive Media & Services", "Interactive Home Entertainment"}
 
-US_STATES = {
-    "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut",
-    "Delaware", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa", "Kansas",
-    "Kentucky", "Louisiana", "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
-    "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada", "New Hampshire", "New Jersey",
-    "New Mexico", "New York", "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon",
-    "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah",
-    "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming",
-    "District of Columbia", "D.C.", "Washington, D.C.",
+US_STATE_CODES = {
+    "Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR", "California": "CA",
+    "Colorado": "CO", "Connecticut": "CT", "Delaware": "DE", "Florida": "FL", "Georgia": "GA",
+    "Hawaii": "HI", "Idaho": "ID", "Illinois": "IL", "Indiana": "IN", "Iowa": "IA", "Kansas": "KS",
+    "Kentucky": "KY", "Louisiana": "LA", "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA",
+    "Michigan": "MI", "Minnesota": "MN", "Mississippi": "MS", "Missouri": "MO", "Montana": "MT",
+    "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH", "New Jersey": "NJ",
+    "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND",
+    "Ohio": "OH", "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA", "Rhode Island": "RI",
+    "South Carolina": "SC", "South Dakota": "SD", "Tennessee": "TN", "Texas": "TX", "Utah": "UT",
+    "Vermont": "VT", "Virginia": "VA", "Washington": "WA", "West Virginia": "WV",
+    "Wisconsin": "WI", "Wyoming": "WY", "District of Columbia": "DC", "D.C.": "DC",
 }
+US_STATES = set(US_STATE_CODES)
 COUNTRIES = {
     "ireland": "IE", "united kingdom": "GB", "uk": "GB", "england": "GB", "scotland": "GB",
     "switzerland": "CH", "netherlands": "NL", "bermuda": "BM", "jersey": "JE", "canada": "CA",
@@ -58,12 +62,21 @@ def hq_country(location: str) -> str | None:
     return COUNTRIES.get(last.lower())
 
 
+def hq_region(location: str) -> str | None:
+    """US state code for an S&P 'City, State' location: 'Cupertino, California' -> 'CA'."""
+    loc = location.strip()
+    if loc.endswith("D.C."):
+        return "DC"
+    return US_STATE_CODES.get(loc.split(",")[-1].strip())
+
+
 @dataclass
 class SeedCompany:
     name: str
     names: set[str] = field(default_factory=set)  # every name seen for it (incl. aliases)
     lists: set[str] = field(default_factory=set)
     hq_country: str | None = None
+    hq_region: str | None = None
     is_tech: bool = False
     sector: str | None = None
     ticker: str | None = None
@@ -84,6 +97,7 @@ def read_sp500(path: Path = SEED_DIR / "sp500.csv") -> list[SeedCompany]:
                     names={name},
                     lists={"sp500"},
                     hq_country=hq_country(r["Headquarters Location"]),
+                    hq_region=hq_region(r["Headquarters Location"]),
                     is_tech=r["GICS Sector"] == "Information Technology"
                     or r["GICS Sub-Industry"] in TECH_SUB_INDUSTRIES,
                     sector=r["GICS Sector"] or None,
@@ -143,6 +157,7 @@ def merge_seeds(entries: list[SeedCompany]) -> tuple[list[SeedCompany], list[lis
             names=set().union(*(m.names for m in members)),
             lists=set().union(*(m.lists for m in members)),
             hq_country=lead.hq_country or (sp.hq_country if sp else None),
+            hq_region=sp.hq_region if sp and (lead.hq_country or sp.hq_country) == "US" else None,
             is_tech=any(m.is_tech for m in members),
             sector=sp.sector if sp else None,
             ticker=sp.ticker if sp else None,
@@ -189,6 +204,7 @@ def load_seeds(session: Session) -> SeedReport:
         company.canonical_name = s.name
         company.name_key = key
         company.hq_country = s.hq_country
+        company.hq_region = s.hq_region
         company.is_tech = s.is_tech
         company.sector = s.sector
         company.ticker = s.ticker

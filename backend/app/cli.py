@@ -14,6 +14,12 @@
     uv run python -m app.cli match-preview uk   # dry run: how seeds match the UK register
     uv run python -m app.cli map                # link register records to canonical companies
     uv run python -m app.cli refresh-all        # ingest every source, then seed + map (CI job)
+
+  US volumes (USCIS H-1B hub, per company only):
+    uv run python -m app.cli uscis sizes                    # HEAD-only size check of archive files
+    uv run python -m app.cli uscis discover --file ~/Downloads/h1b_datahubexport-202{2,3}.csv
+    uv run python -m app.cli uscis fetch --years 2019-2026  # per (petitioner, year), resumable
+    uv run python -m app.cli uscis signals | uscis status
     uv run python -m app.cli review list        # pending review items
     uv run python -m app.cli review approve 12 13 | review reject 14
     uv run python -m app.cli review export pending.csv | review import pending.csv
@@ -339,6 +345,84 @@ def cmd_refresh_all(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _year_range(values: list[str]) -> list[int]:
+    years: set[int] = set()
+    for v in values:
+        if "-" in v:
+            a, b = (int(x) for x in v.split("-", 1))
+            years.update(range(a, b + 1))
+        else:
+            years.add(int(v))
+    return sorted(years)
+
+
+def cmd_uscis(args: argparse.Namespace) -> int:
+    from app.db import SessionLocal, session_scope
+    from app.models import CanonicalCompany, USCISPetitioner, USCISPetitionerYear
+    from app.us import uscis
+
+    if args.action == "sizes":
+        with uscis._client() as c:
+            for fy in _year_range(args.years or ["2009-2023"]):
+                try:
+                    r = c.head(uscis.ARCHIVE_FILE.format(fy=fy))
+                    size = int(r.headers.get("content-length", 0)) / 2**20
+                    print(f"FY{fy}: HTTP {r.status_code}  {size:5.1f} MB")
+                except Exception as exc:
+                    print(f"FY{fy}: {exc}")
+        return 0
+
+    if args.action == "discover":
+        with session_scope() as s:
+            if args.file:
+                r = uscis.discover(s, files=args.file)
+            else:
+                r = uscis.discover(s, _year_range(args.years or ["2022-2023"]))
+        where = "read from local files" if args.file else "streamed, nothing saved to disk"
+        print(f"Archive rows: {r.rows:,} ({r.distinct_names:,} distinct petitioner names), {where}")
+        print(f"  matched to our companies: {sum(r.accepted.values()):,} names {dict(r.accepted)}")
+        print(f"  new petitioner names stored: {r.new_petitioners:,}; companies with names: {r.companies:,}")
+        print(f"  queued for review: {r.review_queued:,}")
+        return 0
+
+    if args.action == "fetch":
+        years = _year_range(args.years or ["2019-2026"])
+        with SessionLocal() as s:
+            r = uscis.fetch(
+                s, years, concurrency=args.concurrency, refetch_years=[max(years)] if args.refetch_latest else [],
+                progress=lambda i, n: print(f"  {i:,}/{n:,} queries done", flush=True),
+            )
+        print(f"Queries planned {r.planned:,}, fetched {r.fetched:,}, failed {r.failed:,}, "
+              f"already stored {r.skipped_done:,}, {r.seconds:.0f}s")
+        for e in r.errors[:15]:
+            print(f"  ! {e}")
+        return 1 if r.failed and not r.fetched else 0
+
+    if args.action == "signals":
+        with session_scope() as s:
+            n = uscis.rebuild_us_signals(s)
+        print(f"Rebuilt {n:,} US signals (company x fiscal year)")
+        return 0
+
+    if args.action == "status":
+        with SessionLocal() as s:
+            n_pet = s.scalar(select(func.count()).select_from(USCISPetitioner))
+            n_co = s.scalar(select(func.count(func.distinct(USCISPetitioner.company_id))))
+            n_yr = s.scalar(select(func.count()).select_from(USCISPetitionerYear))
+            print(f"{n_pet:,} petitioner names across {n_co:,} companies; {n_yr:,} (name, year) results stored")
+            rows = s.execute(
+                select(CanonicalCompany.canonical_name, USCISPetitioner.name, USCISPetitioner.state,
+                       USCISPetitioner.method)
+                .join(CanonicalCompany, CanonicalCompany.id == USCISPetitioner.company_id)
+                .order_by(CanonicalCompany.canonical_name, USCISPetitioner.name)
+                .limit(args.limit)
+            ).all()
+            for company, name, state, method in rows:
+                print(f"  {company[:26]:<26} <- {name[:44]:<44} {state or '':<3} {method}")
+        return 0
+    return 1
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     from pathlib import Path
 
@@ -409,6 +493,15 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("map", help="link register records to canonical companies").set_defaults(func=cmd_map)
     sub.add_parser("refresh-all", help="ingest all sources, then seed + map").set_defaults(func=cmd_refresh_all)
+
+    p_uscis = sub.add_parser("uscis", help="US H-1B volumes from the USCIS hub (per company)")
+    p_uscis.add_argument("action", choices=["sizes", "discover", "fetch", "signals", "status"])
+    p_uscis.add_argument("--years", nargs="*", help="e.g. 2022 2023 or 2019-2026")
+    p_uscis.add_argument("--file", nargs="*", help="browser-downloaded h1b_datahubexport-YYYY.csv files")
+    p_uscis.add_argument("--concurrency", type=int, default=2)
+    p_uscis.add_argument("--refetch-latest", action="store_true", help="re-query the latest year")
+    p_uscis.add_argument("--limit", type=int, default=60)
+    p_uscis.set_defaults(func=cmd_uscis)
 
     p_review = sub.add_parser("review", help="work through uncertain matches")
     p_review.add_argument("action", choices=["list", "approve", "reject", "export", "import"])

@@ -52,6 +52,13 @@ _PARENS = re.compile(r"\([^)]*\)|\[[^\]]*\]")
 _TRADING_AS = re.compile(r"\s(?:t/a|t\.a\.|trading as|d/b/a|dba)\s.*$")
 _DOTCOM = re.compile(r"\.(?:com|co\.uk|io|ai|nl|dk)\b")
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
+# Abbreviations used in government filing systems, expanded so spellings meet.
+ABBREVIATIONS = {
+    "svcs": "services", "svc": "service", "servs": "services", "mgmt": "management",
+    "mgt": "management", "intl": "international", "natl": "national", "ctr": "center",
+    "centre": "center", "techs": "technologies", "sys": "systems", "solns": "solutions",
+    "assoc": "associates", "univ": "university", "labs": "laboratories", "lab": "laboratory",
+}
 _LETTER_AMP = re.compile(r"(?<=[a-z])&(?=[a-z])")
 
 
@@ -132,6 +139,8 @@ def company_key(name: str | None) -> str:
     s = s.replace("&", " and ").replace("+", " and ")
     tokens = _NON_ALNUM.sub(" ", s).split()
     tokens = _join_single_letters(tokens)
+    # Filing-system spellings: "AMAZON COM SERVICES" (= Amazon.com), "TATA CONSULTANCY SVCS".
+    tokens = [ABBREVIATIONS.get(t, t) for t in tokens if t != "com" or len(tokens) == 1]
     if tokens and tokens[0] == "the" and len(tokens) > 1:
         tokens = tokens[1:]
     tokens = _strip_trailing(tokens)

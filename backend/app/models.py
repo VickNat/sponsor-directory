@@ -227,6 +227,7 @@ class CanonicalCompany(Base):
     # Set for companies created from a seed list; stable identity across re-seeding.
     seed_key: Mapped[str | None] = mapped_column(String(512), unique=True)
     hq_country: Mapped[str | None] = mapped_column(String(2))
+    hq_region: Mapped[str | None] = mapped_column(String(64))  # US: 2-letter state code
     is_tech: Mapped[bool] = mapped_column(Boolean, default=False)
     sector: Mapped[str | None] = mapped_column(String(128))  # e.g. GICS sector for S&P 500
     ticker: Mapped[str | None] = mapped_column(String(16))
@@ -364,4 +365,48 @@ class MatchCandidate(Base):
     __table_args__ = (
         UniqueConstraint("company_id", "source", "source_ref", name="uq_match_candidates_pair"),
         Index("ix_match_candidates_status", "status"),
+    )
+
+
+class USCISPetitioner(Base):
+    """An exact H-1B petitioner name (as USCIS spells it) belonging to a canonical company.
+
+    The USCIS H-1B Employer Data Hub can only be queried by exact petitioner name, and one
+    company files under several (e.g. "AMAZON.COM SERVICES LLC", "AMAZON WEB SERVICES INC").
+    """
+
+    __tablename__ = "uscis_petitioners"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("canonical_companies.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(256), unique=True)
+    state: Mapped[str | None] = mapped_column(String(8))
+    city: Mapped[str | None] = mapped_column(String(128))
+    method: Mapped[str] = mapped_column(String(16))  # exact | prefix | exact+state | approved
+    discovered_from: Mapped[str] = mapped_column(String(64))  # e.g. "archive FY2022-2023"
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (Index("ix_uscis_petitioners_company", "company_id"),)
+
+
+class USCISPetitionerYear(Base):
+    """USCIS decisions for one petitioner in one fiscal year (Oct-Sep), from a per-name query."""
+
+    __tablename__ = "uscis_petitioner_years"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    petitioner_id: Mapped[int] = mapped_column(
+        ForeignKey("uscis_petitioners.id", ondelete="CASCADE")
+    )
+    fiscal_year: Mapped[int] = mapped_column(Integer)
+    approvals_new: Mapped[int] = mapped_column(Integer, default=0)
+    approvals_total: Mapped[int] = mapped_column(Integer, default=0)
+    denials_total: Mapped[int] = mapped_column(Integer, default=0)
+    measures: Mapped[dict | None] = mapped_column(JSON)  # every measure, as published
+    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("petitioner_id", "fiscal_year", name="uq_uscis_petitioner_years_fy"),
     )
