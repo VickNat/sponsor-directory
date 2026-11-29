@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.entities import review
 from app.entities.normalize import AUTO, REVIEW, company_key
+from app.entities.presence import refresh_sponsor_countries
 from app.entities.resolver import Resolver
 from app.models import (
     CanonicalCompany,
@@ -205,6 +206,7 @@ def map_registers(session: Session) -> MapReport:
         delete(ct).where(ct.c.id.in_(orphans)).execution_options(synchronize_session=False)
     ).rowcount or 0
     session.flush()
+    refresh_sponsor_countries(session)
     return report
 
 

@@ -13,11 +13,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.api import companies
 from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db import SessionLocal
 
 CACHEABLE_PATHS = frozenset({"/companies", "/stats", "/changes"})
+CACHEABLE_PREFIXES = ("/companies/",)  # /companies/{id} and /companies/{id}/trend
 
 DESCRIPTION = (
     "Directory of companies **licensed to sponsor work visas**. "
@@ -90,13 +92,15 @@ def create_app(
             cache_control
             and request.method == "GET"
             and response.status_code == 200
-            and request.url.path in CACHEABLE_PATHS
+            and (request.url.path in CACHEABLE_PATHS
+                 or request.url.path.startswith(CACHEABLE_PREFIXES))
         ):
             response.headers["Cache-Control"] = cache_control
         elif request.url.path.startswith("/health"):
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    app.include_router(companies.router)
     app.include_router(router)
     return app
 

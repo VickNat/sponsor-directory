@@ -233,6 +233,9 @@ class CanonicalCompany(Base):
     ticker: Mapped[str | None] = mapped_column(String(16))
     website: Mapped[str | None] = mapped_column(String(1024))
     careers_url: Mapped[str | None] = mapped_column(String(1024))
+    # Denormalised from sponsorship_signals: ISO codes where it can sponsor now, sorted and
+    # comma-joined ("DK,GB,US"), '' if nowhere. See app.entities.presence.
+    sponsor_countries: Mapped[str] = mapped_column(String(64), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 

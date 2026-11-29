@@ -2,9 +2,12 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 
 from app.config import Settings
+from app.entities.seeds import load_seeds
 from app.main import create_app
+from app.models import CanonicalCompany
 
 
 @pytest.mark.parametrize(
@@ -51,9 +54,15 @@ def test_refresh_disabled_on_serverless(session_factory):
 
 
 def test_read_endpoints_are_cdn_cacheable(session_factory):
+    with session_factory() as s:
+        load_seeds(s)
+        s.commit()
+        cid = s.scalar(select(func.min(CanonicalCompany.id)))
     with _client(session_factory) as c:
-        for path in ("/companies", "/stats", "/changes"):
+        for path in ("/companies", "/stats", "/changes", f"/companies/{cid}",
+                     f"/companies/{cid}/trend"):
             assert "s-maxage=300" in c.get(path).headers["cache-control"], path
+        assert "cache-control" not in c.get("/companies/999999").headers  # 404
         assert c.get("/health").headers["cache-control"] == "no-store"
         assert c.get("/health/ingestion").headers["cache-control"] == "no-store"
         assert "cache-control" not in c.get("/companies", params={"page_size": 999}).headers  # 422

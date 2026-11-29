@@ -21,29 +21,6 @@ class LicenceOut(_Orm):
     removed_at: datetime | None
 
 
-class CompanyOut(_Orm):
-    id: int
-    name: str
-    city: str | None
-    region: str | None
-    country: str
-    status: EnumStr
-    source: str
-    source_url: str
-    first_seen: datetime
-    last_seen: datetime
-    removed_at: datetime | None
-    licences: list[LicenceOut]
-
-
-class CompanyPage(BaseModel):
-    items: list[CompanyOut]
-    total: int
-    page: int
-    page_size: int
-    pages: int
-
-
 class StatusCounts(BaseModel):
     active: int = 0
     removed: int = 0
@@ -68,12 +45,15 @@ class StatsOut(BaseModel):
 
 
 class CompanyRef(_Orm):
+    """A register record (source layer), as referenced by GET /changes."""
+
     id: int
     name: str
     city: str | None
     region: str | None
     country: str
     status: EnumStr
+    canonical_id: int | None = None  # the company it belongs to: GET /companies/{canonical_id}
 
 
 class ChangeOut(BaseModel):
@@ -136,3 +116,116 @@ class RefreshOut(BaseModel):
     status: str
     sources: list[str]
     poll: str
+
+
+# -- v2 canonical companies ----------------------------------------------------------------------
+
+
+class USVolume(BaseModel):
+    """USCIS H-1B decisions for one fiscal year (October to September), summed over filing names."""
+
+    year: int
+    approvals_new: int  # new-employment approvals (first-time H-1B hires)
+    approvals_total: int  # every approval category, incl. continuations and change of employer
+    denials_total: int
+
+
+class CompanySummary(BaseModel):
+    id: int
+    name: str
+    hq_country: str | None
+    hq_region: str | None
+    is_tech: bool
+    lists: list[str]  # curated lists it is on: "sp500", "tech"
+    status: str  # active: can sponsor somewhere now; inactive: no current sponsorship signal
+    countries: list[str]  # where it can sponsor now (ISO codes)
+    locations: list[str]  # register sites (UK towns), first few alphabetically
+    us: USVolume | None  # in the page's us_year
+
+
+class CompanyListPage(BaseModel):
+    items: list[CompanySummary]
+    total: int
+    page: int
+    page_size: int
+    pages: int
+    us_year: int | None  # fiscal year behind `us`, min_us_approvals and sort=us_approvals
+
+
+class CountryPresence(BaseModel):
+    """What one source says about the company in one country."""
+
+    country: str
+    source: str  # uk_register | nl_ind | dk_siri | us_uscis
+    can_sponsor: bool
+    routes: list[str]
+    ratings: list[str]
+    locations: list[str]
+    registration_ids: list[str]
+    records: int | None  # register entries linked to the company (None for US)
+    active_records: int | None
+    source_url: str | None
+    last_updated: datetime
+
+
+class PetitionerOut(_Orm):
+    name: str
+    state: str | None
+    city: str | None
+
+
+class USDetail(BaseModel):
+    latest: USVolume | None  # most recent fiscal year
+    years: list[USVolume]  # oldest first
+    petitioners: list[PetitionerOut]  # the exact names it files under at USCIS
+    source_url: str
+    last_updated: datetime | None
+
+
+class RegisterRecordOut(BaseModel):
+    id: int
+    source: str
+    country: str
+    name: str
+    city: str | None
+    region: str | None
+    registration_id: str | None
+    status: str
+    source_url: str
+    first_seen: datetime
+    last_seen: datetime
+    removed_at: datetime | None
+    licences: list[LicenceOut]
+
+
+class CompanyDetail(BaseModel):
+    id: int
+    name: str
+    hq_country: str | None
+    hq_region: str | None
+    is_tech: bool
+    sector: str | None
+    ticker: str | None
+    website: str | None
+    careers_url: str | None
+    lists: list[str]
+    aliases: list[str]
+    status: str
+    countries: list[CountryPresence]  # sponsoring countries first
+    us: USDetail | None
+    records: list[RegisterRecordOut]  # active first, capped; see records_total
+    records_total: int
+
+
+class PetitionerTrend(BaseModel):
+    name: str
+    years: list[USVolume]
+
+
+class TrendOut(BaseModel):
+    company_id: int
+    name: str
+    source: str
+    source_url: str
+    years: list[USVolume]  # oldest first; empty when there is no US data
+    by_petitioner: list[PetitionerTrend] | None  # with ?by=petitioner

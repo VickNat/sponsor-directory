@@ -1,19 +1,19 @@
 import hmac
-import math
-from collections.abc import Iterator
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from app.api import schemas
+from app.api.deps import SessionDep, parse_country
 from app.models import (
     ChangeEntity,
     ChangeEvent,
     ChangeKind,
     Company,
+    CompanySourceLink,
     IngestionRun,
     Licence,
     RunStatus,
@@ -21,28 +21,9 @@ from app.models import (
     utcnow,
 )
 from app import scheduler as refresh
-from app.search import prefix_rank, text_filters
 from app.sources import available_sources
 
 router = APIRouter()
-
-
-def get_session(request: Request) -> Iterator[Session]:
-    with request.app.state.session_factory() as session:
-        yield session
-
-
-SessionDep = Annotated[Session, Depends(get_session)]
-StatusFilter = Literal["active", "removed", "all"]
-
-
-def _country(value: str | None) -> str | None:
-    if value is None or not value.strip():
-        return None
-    value = value.strip().upper()
-    if len(value) != 2 or not value.isalpha():
-        raise HTTPException(422, "country must be a 2-letter ISO code, e.g. GB")
-    return value
 
 
 def _parse_since(value: str | None) -> datetime:
@@ -56,67 +37,6 @@ def _parse_since(value: str | None) -> datetime:
     except ValueError:
         raise HTTPException(422, "since must be YYYY-MM-DD or an ISO 8601 datetime") from None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-
-
-# -- companies -----------------------------------------------------------------------------------
-
-
-@router.get("/companies", response_model=schemas.CompanyPage, tags=["directory"])
-def list_companies(
-    session: SessionDep,
-    q: Annotated[str | None, Query(max_length=100, description="Name search (substring)")] = None,
-    country: Annotated[str | None, Query(description="ISO 3166-1 alpha-2, e.g. GB")] = None,
-    location: Annotated[
-        str | None, Query(max_length=100, description="City or region substring")
-    ] = None,
-    visa_route: Annotated[str | None, Query(max_length=128, description="Exact route name")] = None,
-    status: StatusFilter = "active",
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
-):
-    """Companies licensed to sponsor work visas. A listing is not a job opening."""
-    conditions = text_filters(session.get_bind().dialect.name, q, location)
-    if (cc := _country(country)) is not None:
-        conditions.append(Company.country == cc)
-    if status != "all":
-        conditions.append(Company.status == Status(status))
-    if visa_route:
-        # IN (indexed subquery) rather than a correlated EXISTS: rare routes stay fast.
-        route_cond = [Licence.visa_route == visa_route]
-        if status != "all":
-            route_cond.append(Licence.status == Status(status))
-        conditions.append(Company.id.in_(select(Licence.company_id).where(*route_cond)))
-
-    total = session.scalar(select(func.count()).select_from(Company).where(*conditions)) or 0
-    order = [c for c in (prefix_rank(q), Company.name_key, Company.id) if c is not None]
-    companies = session.scalars(
-        select(Company).where(*conditions).order_by(*order)
-        .limit(page_size).offset((page - 1) * page_size)
-    ).all()
-
-    # One query for the page's licences. Show those matching the company's own status:
-    # active routes for an active company, the routes it had for a removed one.
-    by_company: dict[int, list[Licence]] = {c.id: [] for c in companies}
-    if companies:
-        for lic in session.scalars(
-            select(Licence).where(Licence.company_id.in_(by_company)).order_by(Licence.visa_route)
-        ):
-            by_company[lic.company_id].append(lic)
-    fields = schemas.CompanyOut.model_fields.keys() - {"licences"}
-    items = [
-        schemas.CompanyOut(
-            **{f: getattr(c, f) for f in fields},  # not c.licences: that would lazy-load per row
-            licences=[
-                schemas.LicenceOut.model_validate(lic)
-                for lic in by_company[c.id] if lic.status == c.status
-            ],
-        )
-        for c in companies
-    ]
-    return schemas.CompanyPage(
-        items=items, total=total, page=page, page_size=page_size,
-        pages=math.ceil(total / page_size) if total else 0,
-    )
 
 
 # -- stats ---------------------------------------------------------------------------------------
@@ -197,7 +117,7 @@ def changes(
     """
     since_dt = _parse_since(since)
     base = [ChangeEvent.occurred_at >= since_dt, ChangeEvent.entity == ChangeEntity(entity)]
-    if (cc := _country(country)) is not None:
+    if (cc := parse_country(country)) is not None:
         base.append(Company.country == cc)
 
     added_kinds = (ChangeKind.added, ChangeKind.readded)
@@ -212,8 +132,9 @@ def changes(
 
     def events(kinds) -> list[schemas.ChangeOut]:
         rows = session.execute(
-            select(ChangeEvent, Company)
+            select(ChangeEvent, Company, CompanySourceLink.company_id)
             .join(Company, Company.id == ChangeEvent.company_id)
+            .outerjoin(CompanySourceLink, CompanySourceLink.source_company_id == Company.id)
             .where(*base, ChangeEvent.kind.in_(kinds))
             .order_by(ChangeEvent.occurred_at.desc(), Company.name_key)
             .limit(limit)
@@ -221,9 +142,10 @@ def changes(
         return [
             schemas.ChangeOut(
                 kind=e.kind.value, entity=e.entity.value, visa_route=e.visa_route,
-                occurred_at=e.occurred_at, company=schemas.CompanyRef.model_validate(c),
+                occurred_at=e.occurred_at,
+                company=schemas.CompanyRef.model_validate(c).model_copy(update={"canonical_id": cid}),
             )
-            for e, c in rows
+            for e, c, cid in rows
         ]
 
     return schemas.ChangesOut(

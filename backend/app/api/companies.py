@@ -1,0 +1,399 @@
+"""Company endpoints (v2): the directory listing, one company's full view, and its US trend.
+
+A company here is a *canonical* company (app.entities): one real-world employer gathering signals
+from every source. Name search and the register-level filters (location, visa route) go through the
+company's linked register records, so they reuse the register's search index (app.search) instead
+of a second index. Seed companies are few (~600), so their names, aliases and USCIS filing names
+are matched with a plain substring scan.
+"""
+
+import math
+from collections import defaultdict
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import ColumnElement, case, false, func, select, union
+from sqlalchemy.orm import Session
+
+from app.api import schemas
+from app.api.deps import SessionDep, parse_country
+from app.entities.mapping import signal_source
+from app.models import (
+    CanonicalCompany,
+    Company,
+    CompanyAlias,
+    CompanyList,
+    CompanySourceLink,
+    Licence,
+    SponsorshipSignal,
+    Status,
+    USCISPetitioner,
+    USCISPetitionerYear,
+)
+from app.search import escape_like, normalise_term, record_ids
+from app.us.uscis import HUB_URL
+from app.us.uscis import SOURCE as US_SOURCE
+
+router = APIRouter(tags=["companies"])
+
+MAX_LOCATIONS = 5
+MAX_RECORDS = 100
+Signal = SponsorshipSignal
+
+
+def _not_found(company_id: int) -> HTTPException:
+    return HTTPException(404, f"no company with id {company_id}")
+
+
+def latest_us_year(session: Session) -> int | None:
+    return session.scalar(
+        select(func.max(Signal.year)).where(Signal.country == "US", Signal.source == US_SOURCE)
+    )
+
+
+def _name_matches(dialect: str, q: str):
+    """Ids of companies whose name, alias, register name or USCIS filing name contains q."""
+    like = f"%{escape_like(q)}%"
+    register = record_ids(dialect, q, None)
+    # Seed companies are exactly the ones on a curated list. Walking the small list table and
+    # looking each name up by id keeps the planner from scanning all ~140k companies.
+    seed_name = (
+        select(CanonicalCompany.canonical_name)
+        .where(CanonicalCompany.id == CompanyList.company_id)
+        .scalar_subquery()
+    )
+    return union(
+        select(CompanySourceLink.company_id).where(CompanySourceLink.source_company_id.in_(register)),
+        select(CompanyList.company_id).where(seed_name.ilike(like, escape="\\")),
+        select(CompanyAlias.company_id).where(CompanyAlias.alias.ilike(like, escape="\\")),
+        select(USCISPetitioner.company_id).where(USCISPetitioner.name.ilike(like, escape="\\")),
+    )
+
+
+def _record_matches(dialect: str, location: str | None, visa_route: str | None, active_only: bool):
+    """Ids of companies with a register record in `location` holding `visa_route`, or None."""
+    in_location = record_ids(dialect, None, location)
+    if in_location is None and not visa_route:
+        return None
+    stmt = select(CompanySourceLink.company_id)
+    conds = []
+    if in_location is not None:
+        conds.append(CompanySourceLink.source_company_id.in_(in_location))
+    if visa_route:
+        stmt = stmt.join(Licence, Licence.company_id == CompanySourceLink.source_company_id)
+        conds.append(Licence.visa_route == visa_route)
+        if active_only:
+            # Ingestion removes a record's licences along with it, so an active licence already
+            # means an active record: no join to companies needed.
+            conds.append(Licence.status == Status.active)
+    elif active_only:
+        stmt = stmt.join(Company, Company.id == CompanySourceLink.source_company_id)
+        conds.append(Company.status == Status.active)
+    return stmt.where(*conds)
+
+
+def _us_volume(s: Signal) -> schemas.USVolume:
+    return schemas.USVolume(
+        year=s.year, approvals_new=s.approvals_new or 0, approvals_total=s.approvals_total or 0,
+        denials_total=s.denials_total or 0,
+    )
+
+
+def _lists_of(session: Session, ids: list[int]) -> dict[int, list[str]]:
+    out: dict[int, list[str]] = defaultdict(list)
+    if ids:
+        for cid, key in session.execute(
+            select(CompanyList.company_id, CompanyList.list_key)
+            .where(CompanyList.company_id.in_(ids))
+            .order_by(CompanyList.list_key)
+        ):
+            out[cid].append(key)
+    return out
+
+
+def _countries(c: CanonicalCompany) -> list[str]:
+    return c.sponsor_countries.split(",") if c.sponsor_countries else []
+
+
+def _locations(signals: list[Signal]) -> list[str]:
+    places = {p for s in signals if s.source != US_SOURCE for p in (s.details or {}).get("locations", [])}
+    return sorted(places)[:MAX_LOCATIONS]
+
+
+# -- GET /companies ------------------------------------------------------------------------------
+
+
+@router.get("/companies", response_model=schemas.CompanyListPage)
+def list_companies(
+    session: SessionDep,
+    q: Annotated[
+        str | None,
+        Query(max_length=100, description="Name search (substring): company, alias, register or "
+                                          "USCIS filing name"),
+    ] = None,
+    country: Annotated[
+        list[str] | None,
+        Query(description="ISO code(s) where the company can sponsor now; repeat for all of them"),
+    ] = None,
+    is_tech: bool | None = None,
+    list_: Annotated[
+        Literal["sp500", "tech"] | None, Query(alias="list", description="Curated list membership")
+    ] = None,
+    min_us_approvals: Annotated[
+        int | None,
+        Query(ge=0, description="Minimum US new-employment H-1B approvals in us_year"),
+    ] = None,
+    us_year: Annotated[
+        int | None,
+        Query(ge=2000, le=2100, description="US fiscal year; default the latest in the data"),
+    ] = None,
+    location: Annotated[
+        str | None, Query(max_length=100, description="Register city or region substring")
+    ] = None,
+    visa_route: Annotated[
+        str | None, Query(max_length=128, description="Exact register route name")
+    ] = None,
+    status: Literal["active", "inactive", "all"] = "active",
+    sort: Annotated[
+        Literal["relevance", "name", "us_approvals"],
+        Query(description="relevance: names starting with q first, then curated-list companies, "
+                          "then name. us_approvals: most US new-employment approvals first."),
+    ] = "relevance",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+):
+    """Companies that can sponsor work visas, merged across countries. Not a job board."""
+    dialect = session.get_bind().dialect.name
+    q = normalise_term(q)
+    countries = [cc for c in country or [] if (cc := parse_country(c)) is not None]
+    year = us_year if us_year is not None else latest_us_year(session)
+
+    conds: list[ColumnElement[bool]] = []
+    if q:
+        conds.append(CanonicalCompany.id.in_(_name_matches(dialect, q)))
+    for cc in dict.fromkeys(countries):  # validated 2-letter codes, so no LIKE escaping needed
+        conds.append(CanonicalCompany.sponsor_countries.like(f"%{cc}%"))
+    if is_tech is not None:
+        conds.append(CanonicalCompany.is_tech.is_(is_tech))
+    if list_ is not None:
+        conds.append(CanonicalCompany.id.in_(
+            select(CompanyList.company_id).where(CompanyList.list_key == list_)
+        ))
+    if min_us_approvals is not None:
+        conds.append(
+            CanonicalCompany.id.in_(
+                select(Signal.company_id).where(
+                    Signal.country == "US", Signal.source == US_SOURCE, Signal.year == year,
+                    Signal.approvals_new >= min_us_approvals,
+                )
+            )
+            if year is not None else false()
+        )
+    if (records := _record_matches(dialect, location, visa_route, status == "active")) is not None:
+        conds.append(CanonicalCompany.id.in_(records))
+    if status == "active":
+        conds.append(CanonicalCompany.sponsor_countries != "")
+    elif status == "inactive":
+        conds.append(CanonicalCompany.sponsor_countries == "")
+
+    # A separate count, not a window count over the page query: the window would stop the database
+    # from keeping only the top `page_size` rows while sorting, which is slower for broad filters.
+    total = session.scalar(select(func.count()).select_from(CanonicalCompany).where(*conds)) or 0
+
+    stmt = select(CanonicalCompany).where(*conds)
+    by_name = [CanonicalCompany.name_key, CanonicalCompany.id]
+    if sort == "us_approvals":
+        us = (
+            select(Signal.company_id, Signal.approvals_new)
+            .where(Signal.country == "US", Signal.source == US_SOURCE, Signal.year == year)
+            .subquery()
+        )
+        stmt = stmt.outerjoin(us, us.c.company_id == CanonicalCompany.id)
+        order = [func.coalesce(us.c.approvals_new, -1).desc(), *by_name]
+    elif sort == "name":
+        order = by_name
+    else:
+        seeded_first = case((CanonicalCompany.seed_key.is_(None), 1), else_=0)
+        order = [seeded_first, *by_name]
+        if q:
+            starts = func.lower(CanonicalCompany.canonical_name).like(
+                f"{escape_like(q.lower())}%", escape="\\"
+            )
+            order.insert(0, case((starts, 0), else_=1))
+    companies = session.scalars(
+        stmt.order_by(*order).limit(page_size).offset((page - 1) * page_size)
+    ).all() if total else []
+
+    ids = [c.id for c in companies]
+    signals: dict[int, list[Signal]] = defaultdict(list)
+    if ids:
+        for s in session.scalars(select(Signal).where(Signal.company_id.in_(ids))):
+            signals[s.company_id].append(s)
+    lists = _lists_of(session, ids)
+
+    items = []
+    for c in companies:
+        sigs = signals[c.id]
+        us_signal = next((s for s in sigs if s.source == US_SOURCE and s.year == year), None)
+        countries_now = _countries(c)
+        items.append(schemas.CompanySummary(
+            id=c.id, name=c.canonical_name, hq_country=c.hq_country, hq_region=c.hq_region,
+            is_tech=c.is_tech, lists=lists[c.id], status="active" if countries_now else "inactive",
+            countries=countries_now, locations=_locations(sigs),
+            us=_us_volume(us_signal) if us_signal is not None else None,
+        ))
+    return schemas.CompanyListPage(
+        items=items, total=total, page=page, page_size=page_size,
+        pages=math.ceil(total / page_size) if total else 0, us_year=year,
+    )
+
+
+# -- GET /companies/{id} -------------------------------------------------------------------------
+
+
+def _presence(signals: list[Signal]) -> list[schemas.CountryPresence]:
+    out = []
+    for s in signals:
+        if s.source == US_SOURCE:
+            continue
+        d = s.details or {}
+        out.append(schemas.CountryPresence(
+            country=s.country, source=s.source, can_sponsor=s.can_sponsor,
+            routes=d.get("routes", []), ratings=d.get("ratings", []),
+            locations=d.get("locations", []), registration_ids=d.get("registration_ids", []),
+            records=d.get("records"), active_records=d.get("active_records"),
+            source_url=s.source_url, last_updated=s.last_updated,
+        ))
+    us = [s for s in signals if s.source == US_SOURCE]
+    if us:
+        out.append(schemas.CountryPresence(
+            country="US", source=US_SOURCE, can_sponsor=any(s.can_sponsor for s in us),
+            routes=["H-1B"], ratings=[], locations=[], registration_ids=[], records=None,
+            active_records=None, source_url=HUB_URL, last_updated=max(s.last_updated for s in us),
+        ))
+    return sorted(out, key=lambda p: (not p.can_sponsor, p.country, p.source))
+
+
+def _records(session: Session, company_id: int) -> tuple[list[schemas.RegisterRecordOut], int]:
+    linked = select(CompanySourceLink.source_company_id).where(
+        CompanySourceLink.company_id == company_id
+    )
+    total = session.scalar(
+        select(func.count()).select_from(Company).where(Company.id.in_(linked))
+    ) or 0
+    records = session.scalars(
+        select(Company)
+        .where(Company.id.in_(linked))
+        .order_by(case((Company.status == Status.active, 0), else_=1), Company.country,
+                  Company.name_key, Company.city_key, Company.id)
+        .limit(MAX_RECORDS)
+    ).all()
+    licences: dict[int, list[Licence]] = defaultdict(list)
+    if records:
+        for lic in session.scalars(
+            select(Licence)
+            .where(Licence.company_id.in_([r.id for r in records]))
+            .order_by(Licence.visa_route)
+        ):
+            licences[lic.company_id].append(lic)
+    out = [
+        schemas.RegisterRecordOut(
+            id=r.id, source=signal_source(r.source), country=r.country, name=r.name, city=r.city,
+            region=r.region, registration_id=r.registration_id, status=r.status.value,
+            source_url=r.source_url, first_seen=r.first_seen, last_seen=r.last_seen,
+            removed_at=r.removed_at,
+            # Licences matching the record's own status: current routes, or the ones it had.
+            licences=[schemas.LicenceOut.model_validate(lic)
+                      for lic in licences[r.id] if lic.status == r.status],
+        )
+        for r in records
+    ]
+    return out, total
+
+
+@router.get("/companies/{company_id}", response_model=schemas.CompanyDetail)
+def get_company(company_id: int, session: SessionDep):
+    """One company: where it can sponsor, what each source says, US volumes and register entries."""
+    c = session.get(CanonicalCompany, company_id)
+    if c is None:
+        raise _not_found(company_id)
+    signals = session.scalars(
+        select(Signal).where(Signal.company_id == company_id).order_by(Signal.year)
+    ).all()
+    us_signals = [s for s in signals if s.source == US_SOURCE]
+    us = None
+    if us_signals:
+        petitioners = session.scalars(
+            select(USCISPetitioner)
+            .where(USCISPetitioner.company_id == company_id)
+            .order_by(USCISPetitioner.name)
+        ).all()
+        years = [_us_volume(s) for s in us_signals]
+        us = schemas.USDetail(
+            latest=years[-1], years=years,
+            petitioners=[schemas.PetitionerOut.model_validate(p) for p in petitioners],
+            source_url=HUB_URL, last_updated=max(s.last_updated for s in us_signals),
+        )
+    aliases = sorted(
+        session.scalars(select(CompanyAlias.alias).where(CompanyAlias.company_id == company_id))
+    )
+    records, records_total = _records(session, company_id)
+    countries_now = _countries(c)
+    return schemas.CompanyDetail(
+        id=c.id, name=c.canonical_name, hq_country=c.hq_country, hq_region=c.hq_region,
+        is_tech=c.is_tech, sector=c.sector, ticker=c.ticker, website=c.website,
+        careers_url=c.careers_url, lists=_lists_of(session, [c.id])[c.id], aliases=aliases,
+        status="active" if countries_now else "inactive", countries=_presence(signals), us=us,
+        records=records, records_total=records_total,
+    )
+
+
+# -- GET /companies/{id}/trend -------------------------------------------------------------------
+
+
+@router.get("/companies/{company_id}/trend", response_model=schemas.TrendOut)
+def company_trend(
+    company_id: int,
+    session: SessionDep,
+    by: Annotated[
+        Literal["company", "petitioner"],
+        Query(description="petitioner: also split each year by the exact USCIS filing name"),
+    ] = "company",
+):
+    """US H-1B decisions per fiscal year (October to September), for charting.
+
+    These are USCIS decisions on petitions, not filings or jobs. A dip can mean the company started
+    filing under a name we don't know yet; ``by=petitioner`` shows which name the volume came from.
+    """
+    name = session.scalar(
+        select(CanonicalCompany.canonical_name).where(CanonicalCompany.id == company_id)
+    )
+    if name is None:
+        raise _not_found(company_id)
+    years = [
+        _us_volume(s)
+        for s in session.scalars(
+            select(Signal)
+            .where(Signal.company_id == company_id, Signal.source == US_SOURCE)
+            .order_by(Signal.year)
+        )
+    ]
+    by_petitioner = None
+    if by == "petitioner":
+        grouped: dict[str, list[schemas.USVolume]] = defaultdict(list)
+        for pname, fy, new, total, denied in session.execute(
+            select(USCISPetitioner.name, USCISPetitionerYear.fiscal_year,
+                   USCISPetitionerYear.approvals_new, USCISPetitionerYear.approvals_total,
+                   USCISPetitionerYear.denials_total)
+            .join(USCISPetitionerYear, USCISPetitionerYear.petitioner_id == USCISPetitioner.id)
+            .where(USCISPetitioner.company_id == company_id)
+            .order_by(USCISPetitioner.name, USCISPetitionerYear.fiscal_year)
+        ):
+            grouped[pname].append(schemas.USVolume(
+                year=fy, approvals_new=new, approvals_total=total, denials_total=denied
+            ))
+        by_petitioner = [schemas.PetitionerTrend(name=n, years=v) for n, v in grouped.items()]
+    return schemas.TrendOut(
+        company_id=company_id, name=name, source=US_SOURCE, source_url=HUB_URL, years=years,
+        by_petitioner=by_petitioner,
+    )

@@ -10,10 +10,9 @@ Terms shorter than 3 characters can't use trigram indexes on either backend and 
 plain LIKE scan, which is still fast enough at ~130k rows.
 """
 
-from sqlalchemy import ColumnElement, case, column, or_, select, table, text
+from sqlalchemy import ColumnElement, Select, column, or_, select, table, text
 
 from app.models import Company
-from app.normalize import key
 
 MIN_INDEXED_LEN = 3
 _fts = table("companies_fts", column("rowid"))
@@ -30,8 +29,13 @@ def escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _contains(col, term: str) -> ColumnElement[bool]:
-    return col.ilike(f"%{escape_like(term)}%", escape="\\")
+def _contains(dialect: str, col, term: str) -> ColumnElement[bool]:
+    pattern = f"%{escape_like(term)}%"
+    if dialect == "sqlite":
+        # SQLite's LIKE already ignores (ASCII) case, exactly like lower() does, so ILIKE's
+        # lower(col) LIKE lower(term) only adds a function call per row.
+        return col.like(pattern, escape="\\")
+    return col.ilike(pattern, escape="\\")
 
 
 def _fts_phrase(columns: str, term: str) -> str:
@@ -39,8 +43,8 @@ def _fts_phrase(columns: str, term: str) -> str:
     return f'{columns} : "{term.replace(chr(34), chr(34) * 2)}"'
 
 
-def text_filters(dialect: str, q: str | None, location: str | None) -> list[ColumnElement[bool]]:
-    """WHERE clauses for a name search ``q`` and a city/region substring ``location``."""
+def _split(dialect: str, q: str | None, location: str | None):
+    """(ids served by the FTS index or None, remaining WHERE clauses on companies)."""
     q, location = normalise_term(q), normalise_term(location)
     filters: list[ColumnElement[bool]] = []
 
@@ -49,30 +53,38 @@ def text_filters(dialect: str, q: str | None, location: str | None) -> list[Colu
         if q and len(q) >= MIN_INDEXED_LEN:
             phrases.append(_fts_phrase("name", q))
         elif q:
-            filters.append(_contains(Company.name, q))
+            filters.append(_contains(dialect, Company.name, q))
         if location and len(location) >= MIN_INDEXED_LEN:
             phrases.append(_fts_phrase("{city region}", location))
         elif location:
-            filters.append(or_(_contains(Company.city, location), _contains(Company.region, location)))
+            filters.append(or_(_contains(dialect, Company.city, location),
+                               _contains(dialect, Company.region, location)))
         if phrases:
             match = text("companies_fts MATCH :fts_query").bindparams(fts_query=" AND ".join(phrases))
-            filters.append(Company.id.in_(select(_fts.c.rowid).where(match)))
-        return filters
+            return select(_fts.c.rowid).where(match), filters
+        return None, filters
 
     # Postgres (pg_trgm) and anything else: ILIKE, index-backed where trigram indexes exist.
     if q:
-        filters.append(_contains(Company.name, q))
+        filters.append(_contains(dialect, Company.name, q))
     if location:
-        filters.append(or_(_contains(Company.city, location), _contains(Company.region, location)))
-    return filters
+        filters.append(or_(_contains(dialect, Company.city, location),
+                           _contains(dialect, Company.region, location)))
+    return None, filters
 
 
-def prefix_rank(q: str | None):
-    """Sort key putting names that *start* with the query first ("Acme Ltd" before "Bigacme")."""
-    q = normalise_term(q)
-    if not q:
-        return None
-    return case((Company.name_key.like(f"{escape_like(key(q))}%", escape="\\"), 0), else_=1)
+def record_ids(dialect: str, q: str | None, location: str | None) -> Select | None:
+    """A SELECT of register record ids (companies.id) matching ``q`` and ``location``.
+
+    None when neither term is set. When the FTS index serves every term, this selects straight
+    from the index: joining back to companies for nothing would cost more than the search itself.
+    """
+    ids, filters = _split(dialect, q, location)
+    if ids is not None and not filters:
+        return ids
+    if ids is not None:
+        filters.append(Company.id.in_(ids))
+    return select(Company.id).where(*filters) if filters else None
 
 
 def alembic_include_object(obj, name, type_, reflected, compare_to) -> bool:

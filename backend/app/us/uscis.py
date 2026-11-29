@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.entities import review
 from app.entities.normalize import AUTO, REVIEW
+from app.entities.presence import refresh_sponsor_countries
 from app.entities.resolver import Resolver
 from app.models import (
     CanonicalCompany,
@@ -414,4 +415,5 @@ def rebuild_us_signals(session: Session) -> int:
     if rows:
         session.execute(insert(SponsorshipSignal.__table__), rows)
     session.flush()
+    refresh_sponsor_countries(session)
     return len(rows)

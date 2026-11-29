@@ -105,17 +105,28 @@ uv run uvicorn app.main:app --reload      # http://localhost:8000/docs for inter
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /companies` | Directory listing. Filters: `q` (name substring), `country` (ISO code), `location` (city/region substring), `visa_route` (exact), `status` (`active` default, `removed`, `all`), `page`, `page_size` (max 100). Names starting with `q` sort first. |
+| `GET /companies` | Directory of companies, merged across countries (v2). Filters: `q` (name substring; also matches aliases, register names and USCIS filing names), `country` (where it can sponsor now; repeat for *all of*), `is_tech`, `list` (`sp500`, `tech`), `min_us_approvals` (US new-employment approvals in `us_year`, default the latest fiscal year), `location` and `visa_route` (through its register records), `status` (`active` default, `inactive`, `all`), `sort` (`relevance` default: names starting with `q`, then curated-list companies, then name; `name`; `us_approvals`), `page`, `page_size` (max 100). |
+| `GET /companies/{id}` | One company: profile, lists and aliases, what each source says per country (routes, ratings, locations, record counts), US volumes per fiscal year with its filing names, and its register records. `404` if unknown. |
+| `GET /companies/{id}/trend[?by=petitioner]` | US H-1B decisions per fiscal year for charting; `by=petitioner` splits each year by filing name. Empty `years` when there is no US data. |
 | `GET /stats` | Company and licence counts by status and country, plus active companies per visa route (also used for the route filter). Cached until the next successful ingestion. |
-| `GET /changes?since=YYYY-MM-DD` | Companies added (incl. re-added) and removed since a date (default: last 7 days). `entity=licence` shows routes added to or dropped from companies that stayed listed. |
+| `GET /changes?since=YYYY-MM-DD` | Register records added (incl. re-added) and removed since a date (default: last 7 days); each carries `canonical_id` for `GET /companies/{id}`. `entity=licence` shows routes added to or dropped from records that stayed listed. |
 | `GET /health/ingestion` | Latest run and latest successful run per source. |
 | `GET /health` | Liveness check. |
 | `POST /refresh[?source=uk]` | Start a refresh in the background (`202`). Returns `409` if one is already running, and `401` without the right `X-Refresh-Token` when `REFRESH_TOKEN` is set. |
 
 Search is index-backed: SQLite uses an FTS5 trigram table kept in sync by triggers, and Postgres
 uses `pg_trgm` GIN indexes (migration `0002`). Both give case-insensitive substring matching.
-Measured on the full UK register (127k companies) on SQLite, p95 response times range from 2 to
-56 ms; the slowest are very broad searches like `q=ltd` or 2-letter queries.
+Company search reuses the register index through each company's linked records; the ~600 seed
+companies' own names, aliases and filing names are a small plain scan. "Can sponsor now" is stored
+on the company (`canonical_companies.sponsor_countries`, migration `0007`) and refreshed whenever
+signals are rebuilt, so the default listing never scans the signals table.
+
+Measured on the full data (139,924 companies) with p95 response times: most `GET /companies`
+queries take 3–50 ms on SQLite and 4–65 ms on Postgres 17, and detail and trend take 2–4 ms. The
+slow ones are searches and filters matching tens of thousands of companies, where counting the
+matches dominates: `q=ltd` (57k matches) takes 84 ms on SQLite and 152 ms on Postgres, 2-letter
+queries 54 / 74 ms, and `visa_route=Skilled Worker` (120k) 111 / 82 ms. In production the CDN
+cache absorbs repeats.
 
 CORS allows `http://localhost:3000` by default (`CORS_ORIGINS` env var, JSON list).
 
@@ -212,6 +223,10 @@ uv run python -m app.cli review import pending.csv   # ...then import; decisions
      Resumable.
   - The DOL salary data (LCA) is **not** used in v2: it is bulk-only, and dol.gov blocks
     automated clients.
+- **API** (`app/api/companies.py`): `GET /companies` now lists canonical companies rather than
+  register records, and `GET /companies/{id}` and `/companies/{id}/trend` give the per-company
+  view (see the API table above). A US presence means at least one approval in the fetched years
+  (FY2019–FY2026). Website and careers links are empty until they are curated.
 
 ### Data model
 
