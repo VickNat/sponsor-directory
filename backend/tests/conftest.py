@@ -46,12 +46,17 @@ def migrated_engine(tmp_path):
         with reset.begin() as conn:
             conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
         reset.dispose()
+    engine = migrate(url)
+    yield engine
+    engine.dispose()
+
+
+def migrate(url: str):
+    """Run the real Alembic migrations on `url` and return an engine for it."""
     cfg = Config(str(BACKEND / "alembic.ini"))
     cfg.set_main_option("sqlalchemy.url", url)
     command.upgrade(cfg, "head")
-    engine = create_engine(url)
-    yield engine
-    engine.dispose()
+    return create_engine(url)
 
 
 @pytest.fixture

@@ -53,11 +53,15 @@ class Settings(BaseSettings):
     # caching costs nothing in freshness and keeps a sleeping serverless database asleep. 0 = off.
     cache_max_age_seconds: int = 300
 
-    @field_validator("database_url")
+    # `cli sync` copies this database's curation (review decisions, USCIS data) into this one,
+    # e.g. Neon's *direct* connection string. Keep it in backend/.env (git-ignored).
+    sync_target_url: str | None = None
+
+    @field_validator("database_url", "sync_target_url")
     @classmethod
-    def _use_psycopg3(cls, url: str) -> str:
+    def _use_psycopg3(cls, url: str | None) -> str | None:
         for prefix in ("postgres://", "postgresql://"):
-            if url.startswith(prefix):
+            if url and url.startswith(prefix):
                 return "postgresql+psycopg://" + url[len(prefix):]
         return url
 

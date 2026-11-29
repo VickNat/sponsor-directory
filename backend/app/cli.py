@@ -24,6 +24,10 @@
     uv run python -m app.cli review list        # pending review items
     uv run python -m app.cli review approve 12 13 | review reject 14
     uv run python -m app.cli review export pending.csv | review import pending.csv
+
+  Production:
+    uv run python -m app.cli sync --dry-run     # copy review decisions + USCIS data to
+    uv run python -m app.cli sync               #   SYNC_TARGET_URL (backend/.env), then re-map
 """
 
 import argparse
@@ -469,6 +473,51 @@ def cmd_review(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sync(args: argparse.Namespace) -> int:
+    from sqlalchemy.engine import make_url
+
+    from app import sync
+    from app.config import get_settings
+    from app.db import engine, make_engine, vacuum
+    from app.entities.mapping import MAPPING_TABLES
+
+    settings = get_settings()
+    if not settings.sync_target_url:
+        sys.exit("Set SYNC_TARGET_URL (in backend/.env, which git ignores) to the target database, "
+                 "e.g. Neon's direct connection string.")
+    target_url = make_url(settings.sync_target_url)
+    if target_url == make_url(settings.database_url):
+        sys.exit("SYNC_TARGET_URL is this database.")
+    target = make_engine(settings.sync_target_url)
+    where = f"{target_url.host or ''}/{target_url.database or ''}"  # never the password
+    print(f"Syncing review decisions + USCIS data to {where}{' (dry run)' if args.dry_run else ''}...")
+    t0 = time.monotonic()
+    try:
+        r = sync.run(engine, target, dry_run=args.dry_run)
+    except sync.SyncError as exc:
+        sys.exit(str(exc))
+    if not args.dry_run:
+        vacuum(MAPPING_TABLES + sync.US_TABLES, bind=target)
+
+    by_source = {f"{source} {status}": n for (source, status), n in sorted(r.decisions.items())}
+    print(f"Review decisions copied: {sum(r.decisions.values()):,} {by_source}")
+    if r.missing_records:
+        print(f"  not on the target's registers (skipped): {len(r.missing_records):,}, e.g. "
+              + "; ".join(r.missing_records[:5]))
+    if r.missing_companies or r.skipped_decisions or r.skipped_petitioners:
+        print(f"  seed companies missing on the target: {len(r.missing_companies):,} "
+              f"{r.missing_companies[:5]}; decisions skipped {r.skipped_decisions:,}, "
+              f"USCIS names skipped {r.skipped_petitioners:,}")
+    print(f"USCIS: {r.petitioners:,} filing names, {r.petitioner_years:,} yearly counts, "
+          f"{r.tax_ids:,} Tax IDs (the target's were replaced)")
+    print("Then on the target:")
+    _print_map_report(r.map)
+    print(f"  US signals rebuilt: {r.us_signals:,}")
+    print(f"{'Dry run: rolled back, nothing written' if args.dry_run else 'Committed'} "
+          f"({time.monotonic() - t0:.0f}s).")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="app.cli")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -529,12 +578,17 @@ def main(argv: list[str] | None = None) -> int:
     p_review.add_argument("--limit", type=int, default=50)
     p_review.set_defaults(func=cmd_review)
 
+    p_sync = sub.add_parser("sync", help="copy review decisions + USCIS data to SYNC_TARGET_URL")
+    p_sync.add_argument("--dry-run", action="store_true", help="do everything, then roll back")
+    p_sync.set_defaults(func=cmd_sync)
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("alembic").setLevel(logging.WARNING)  # sync's migration check
     try:
         return args.func(args)
     except OperationalError as exc:

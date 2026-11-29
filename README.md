@@ -31,7 +31,7 @@ Then open http://localhost:3000. On first start the API loads the UK register in
 |---|---|---|
 | Frontend | Vercel project, Root Directory `frontend` | env `API_URL` = the API project's URL |
 | API | Vercel project, Root Directory `backend` | FastAPI on Vercel's Python runtime; env `DATABASE_URL` = Neon **pooled** connection string |
-| Database | Neon Postgres (London, `aws-eu-west-2`) | free plan: 1 GB; this data uses about 200 MB |
+| Database | Neon Postgres (London, `aws-eu-west-2`) | free plan: 1 GB; the v2 data is about 220 MB in Postgres |
 | Daily refresh | GitHub Actions, `.github/workflows/refresh.yml` | 06:00 UTC plus manual "Run workflow"; repo secret `DATABASE_URL` = Neon **direct** connection string |
 | CI | GitHub Actions, `.github/workflows/ci.yml` | backend tests on SQLite and Postgres |
 
@@ -49,6 +49,22 @@ How it behaves on serverless:
   The frontend's `vercel.json` pins pnpm 12 to match `package.json`.
 - GitHub pauses scheduled workflows in public repos after 60 days without repo activity. If the
   data stops updating, re-enable the workflow from the Actions tab.
+
+**Curation is local; `sync` copies it to production.** The daily job rebuilds registers, seeds and
+mapping by itself. Review decisions and USCIS data can't be made there: reviews are a person's
+call, and USCIS name discovery needs archive files downloaded by hand. After a local review or
+USCIS session, copy them over:
+
+```bash
+# backend/.env (git-ignored): SYNC_TARGET_URL=<Neon *direct* connection string>
+uv run python -m app.cli sync --dry-run   # everything in one transaction, then rolled back
+uv run python -m app.cli sync             # copy, then re-map and rebuild US signals on the target
+```
+
+The two databases have different ids, so rows are matched by natural keys: companies by seed key,
+register records by (country, name, town), and USCIS filing names by name. The target's decisions
+and USCIS rows are replaced by the local ones, so re-running is safe. The target must be migrated
+and seeded first; the refresh workflow does both.
 
 ## Frontend
 
@@ -241,7 +257,8 @@ uv run python -m app.cli review import pending.csv   # ...then import; decisions
      resolves to the same company (automatic match, or any match from a state it files from).
   2. **Fetch counts.** One query per (name, year), each capped at 2 MB and checked to be for the
      requested name and year, so a silently ignored filter can't become a bulk download.
-     Resumable.
+     Resumable. Commas in names are escaped (`\,`): the hub splits filter values on commas, so
+     "PAYPAL, INC." would otherwise match nothing.
   - The DOL salary data (LCA) is **not** used in v2: it is bulk-only, and dol.gov blocks
     automated clients.
 - **API** (`app/api/companies.py`): `GET /companies` now lists canonical companies rather than
