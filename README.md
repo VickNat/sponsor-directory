@@ -31,7 +31,7 @@ Then open http://localhost:3000. On first start the API loads the UK register in
 |---|---|---|
 | Frontend | Vercel project, Root Directory `frontend` | env `API_URL` = the API project's URL |
 | API | Vercel project, Root Directory `backend` | FastAPI on Vercel's Python runtime; env `DATABASE_URL` = Neon **pooled** connection string |
-| Database | Neon Postgres (London, `aws-eu-west-2`) | free plan: 1 GB; the v2 data is about 220 MB in Postgres |
+| Database | Neon Postgres (London, `aws-eu-west-2`) | free plan: 1 GB; production is about 375 MB (220 MB fully vacuumed) |
 | Daily refresh | GitHub Actions, `.github/workflows/refresh.yml` | 06:00 UTC plus manual "Run workflow"; repo secret `DATABASE_URL` = Neon **direct** connection string |
 | CI | GitHub Actions, `.github/workflows/ci.yml` | backend tests on SQLite and Postgres |
 
@@ -58,13 +58,16 @@ USCIS session, copy them over:
 ```bash
 # backend/.env (git-ignored): SYNC_TARGET_URL=<Neon *direct* connection string>
 uv run python -m app.cli sync --dry-run   # everything in one transaction, then rolled back
-uv run python -m app.cli sync             # copy, then re-map and rebuild US signals on the target
+uv run python -m app.cli sync             # copy, then rebuild US signals on the target (a few MB)
+# then Actions -> "Refresh register" -> Run workflow, so approved register merges apply now
+# rather than at the next daily run (`sync --map` does it from here, but reads ~100 MB)
 ```
 
 The two databases have different ids, so rows are matched by natural keys: companies by seed key,
 register records by (country, name, town), and USCIS filing names by name. The target's decisions
 and USCIS rows are replaced by the local ones, so re-running is safe. The target must be migrated
-and seeded first; the refresh workflow does both.
+and seeded first; the refresh workflow does both. Over a slow connection the sync takes a few
+minutes; re-mapping from afar took long enough to drop the connection, so it runs in the workflow.
 
 ## Frontend
 
