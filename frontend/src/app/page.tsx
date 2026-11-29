@@ -71,8 +71,8 @@ function HeroControlsFallback() {
 
 /** "Registers checked daily: UK 27 Nov · NL 3 Nov · DK 21 Oct · US FY2026" */
 async function Freshness() {
-  const [health, overview] = await Promise.allSettled([api.health(), api.overview()]);
-  const sources = health.status === "fulfilled" ? [...health.value.sources].sort((a, b) => byCountryOrder(a.country, b.country)) : [];
+  const [registers, overview] = await Promise.allSettled([api.sources(), api.overview()]);
+  const sources = registers.status === "fulfilled" ? [...registers.value].sort((a, b) => byCountryOrder(a.country, b.country)) : [];
   const usYear = overview.status === "fulfilled" ? overview.value.us_year : null;
   if (!sources.length && !usYear) return null;
   return (
@@ -82,8 +82,8 @@ async function Freshness() {
         Registers checked daily
       </span>
       {sources.map((s) => {
-        const ok = s.last_success;
-        const when = ok ? formatDate(ok.source_published_at ?? ok.finished_at ?? ok.started_at) : "not loaded";
+        const at = s.published_at ?? s.checked_at;
+        const when = at ? formatDate(at) : "not loaded";
         return (
           <span key={s.source} className="tabular-nums">
             <span className="text-fg">{countryShort(s.country)}</span> {when.replace(/ \d{4}$/, "")}

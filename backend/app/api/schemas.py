@@ -112,6 +112,17 @@ class IngestionHealthOut(BaseModel):
     scheduler: SchedulerOut
 
 
+class SourceOut(BaseModel):
+    """Public, cacheable freshness of one register (no run details: see /health/ingestion)."""
+
+    source: str
+    country: str
+    display_name: str
+    homepage_url: str
+    published_at: datetime | None  # the register file's own date, when the source gives one
+    checked_at: datetime | None  # when it was last fetched successfully
+
+
 class RefreshOut(BaseModel):
     status: str
     sources: list[str]

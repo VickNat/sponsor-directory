@@ -136,11 +136,12 @@ uv run uvicorn app.main:app --reload      # http://localhost:8000/docs for inter
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /companies` | Directory of companies, merged across countries (v2). Filters: `q` (name substring; also matches aliases, register names and USCIS filing names), `country` (where it can sponsor now; repeat for *all of*), `is_tech`, `list` (`sp500`, `tech`), `min_us_approvals` (US new-employment approvals in `us_year`, default the latest fiscal year), `location` and `visa_route` (through its register records), `status` (`active` default, `inactive`, `all`), `sort` (`relevance` default: names starting with `q`, then curated-list companies, then name; `name`; `us_approvals`), `page`, `page_size` (max 100). |
+| `GET /companies` | Directory of companies, merged across countries (v2). Filters: `q` (name substring; also matches aliases, register names and USCIS filing names), `country` (where it can sponsor now; repeat for *all of*), `is_tech`, `list` (`sp500`, `tech`), `min_us_approvals` (US new-employment approvals in `us_year`, default the latest fiscal year), `location` and `visa_route` (through its register records), `status` (`active` default, `inactive`, `all`), `scope` (`all` default; `notable`: the S&P 500 and curated tech companies only), `sort` (`relevance` default: names starting with `q`, then curated-list companies, then name; `name`; `us_approvals`), `page`, `page_size` (max 100). |
 | `GET /companies/{id}` | One company: profile, lists and aliases, what each source says per country (routes, ratings, locations, record counts), US volumes per fiscal year with its filing names, and its register records. `404` if unknown. |
 | `GET /companies/{id}/trend[?by=petitioner]` | US H-1B decisions per fiscal year for charting; `by=petitioner` splits each year by filing name. Empty `years` when there is no US data. |
 | `GET /stats` | Company and licence counts by status and country, plus active companies per visa route (also used for the route filter). Cached until the next successful ingestion. |
 | `GET /changes?since=YYYY-MM-DD` | Register records added (incl. re-added) and removed since a date (default: last 7 days); each carries `canonical_id` for `GET /companies/{id}`. `entity=licence` shows routes added to or dropped from records that stayed listed. |
+| `GET /sources` | Each register with when it was published and last checked. Public and CDN-cached (the frontend's freshness line uses it). |
 | `GET /health/ingestion` | Latest run and latest successful run per source. |
 | `GET /health` | Liveness check. |
 | `POST /refresh[?source=uk]` | Start a refresh in the background (`202`). Returns `409` if one is already running, and `401` without the right `X-Refresh-Token` when `REFRESH_TOKEN` is set. |

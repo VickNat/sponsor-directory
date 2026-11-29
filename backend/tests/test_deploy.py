@@ -59,7 +59,7 @@ def test_read_endpoints_are_cdn_cacheable(session_factory):
         s.commit()
         cid = s.scalar(select(func.min(CanonicalCompany.id)))
     with _client(session_factory) as c:
-        for path in ("/companies", "/stats", "/changes", f"/companies/{cid}",
+        for path in ("/companies", "/stats", "/changes", "/sources", f"/companies/{cid}",
                      f"/companies/{cid}/trend"):
             assert "s-maxage=300" in c.get(path).headers["cache-control"], path
         assert "cache-control" not in c.get("/companies/999999").headers  # 404

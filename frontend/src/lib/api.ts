@@ -110,39 +110,14 @@ export type Stats = {
   by_visa_route: { country: string; visa_route: string; companies: number }[];
 };
 
-export type Run = {
-  id: number;
-  source: string;
-  status: "running" | "success" | "failed";
-  started_at: string;
-  finished_at: string | null;
-  rows_fetched: number;
-  added: number;
-  removed: number;
-  error: string | null;
-  source_file_url: string | null;
-  source_published_at: string | null;
-};
-
-export type SourceHealth = {
+/** How fresh one register is (GET /sources, cacheable). */
+export type Source = {
   source: string;
   country: string;
   display_name: string;
   homepage_url: string;
-  healthy: boolean;
-  last_run: Run | null;
-  last_success: Run | null;
-};
-
-export type IngestionHealth = {
-  sources: SourceHealth[];
-  scheduler: { enabled: boolean; next_refresh_at: string | null };
-};
-
-export type Changes = {
-  since: string;
-  entity: string;
-  counts: { added: number; removed: number };
+  published_at: string | null; // the register file's own date, when the source gives one
+  checked_at: string | null; // last successful fetch
 };
 
 export class ApiError extends Error {
@@ -209,7 +184,5 @@ export const api = {
   // cache(): generateMetadata and the page share one request for the same company.
   company: cache((id: string) => get<CompanyDetail>(`/companies/${encodeURIComponent(id)}`)),
   stats: cache(() => get<Stats>("/stats")), // shared by header + filters within one request
-  health: () => get<IngestionHealth>("/health/ingestion"),
-  // limit=0: only the counts are needed for the header.
-  changesSince: (since: string) => get<Changes>("/changes", { since, limit: 0 }),
+  sources: () => get<Source[]>("/sources"),
 };

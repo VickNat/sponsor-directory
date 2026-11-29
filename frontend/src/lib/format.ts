@@ -105,7 +105,3 @@ export function filtersToQuery(f: Partial<Filters>): string {
   return s ? `?${s}` : "";
 }
 
-/** YYYY-MM-DD for `days` ago (UTC). Request-time only: call after `connection()` on the server. */
-export function isoDateDaysAgo(days: number): string {
-  return new Date(Date.now() - days * 24 * 3600 * 1000).toISOString().slice(0, 10);
-}

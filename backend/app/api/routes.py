@@ -201,6 +201,25 @@ def ingestion_health(session: SessionDep, request: Request):
     )
 
 
+@router.get("/sources", response_model=list[schemas.SourceOut])
+def sources(session: SessionDep):
+    """Each register and how fresh it is. Cacheable, unlike /health/ingestion (an ops endpoint)."""
+    out = []
+    for key, cls in sorted(available_sources().items()):
+        ok = session.scalar(
+            select(IngestionRun)
+            .where(IngestionRun.source == key, IngestionRun.status == RunStatus.success)
+            .order_by(IngestionRun.started_at.desc(), IngestionRun.id.desc())
+            .limit(1)
+        )
+        out.append(schemas.SourceOut(
+            source=key, country=cls.country, display_name=cls.display_name, homepage_url=cls.homepage_url,
+            published_at=ok.source_published_at if ok else None,
+            checked_at=(ok.finished_at or ok.started_at) if ok else None,
+        ))
+    return out
+
+
 @router.post("/refresh", status_code=202, response_model=schemas.RefreshOut, tags=["ops"])
 def trigger_refresh(
     session: SessionDep,

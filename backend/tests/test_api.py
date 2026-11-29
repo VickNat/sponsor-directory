@@ -437,3 +437,21 @@ def test_ingestion_health_reports_last_run_and_last_success(client):
     assert uk["last_success"]["rows_fetched"] == 100
     assert uk["last_success"]["source_published_at"].startswith("2026-11-05")
     assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_sources_report_freshness_from_the_last_successful_run(client):
+    def uk():
+        return next(x for x in client.get("/sources").json() if x["source"] == "uk")
+
+    assert (uk()["country"], uk()["published_at"], uk()["checked_at"]) == ("GB", None, None)
+    with client.session_factory() as s:
+        s.add_all([
+            IngestionRun(source="uk", started_at=day(5), finished_at=day(5), status=RunStatus.success,
+                         rows_fetched=100, added=3, removed=1, source_published_at=day(4)),
+            IngestionRun(source="uk", started_at=day(6), finished_at=day(6), status=RunStatus.failed,
+                         rows_fetched=0, added=0, removed=0, error="boom"),
+        ])
+        s.commit()
+    body = uk()
+    assert body["published_at"].startswith("2026-11-05") and body["checked_at"].startswith("2026-11-06")
+    assert "error" not in body and "last_run" not in body  # public: no run details
