@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { ListMemory } from "@/components/BackLink";
 import { CountryChips, ResultsToolbar } from "@/components/Directory";
 import { ErrorPanel, Results, ResultsSkeleton } from "@/components/Results";
 import { RouteGlossary } from "@/components/RouteInfo";
@@ -40,6 +41,7 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
       </Suspense>
 
       <RouteGlossary />
+      <ListMemory />
     </div>
   );
 }

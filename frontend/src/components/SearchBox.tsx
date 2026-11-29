@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
 import type { Suggestion } from "@/app/api/suggest/route";
+import { rememberList } from "@/components/BackLink";
 import type { Filters } from "@/lib/api";
 import { byCountryOrder, countryShort, filtersToQuery } from "@/lib/format";
 
@@ -61,6 +62,7 @@ export function SearchBox({ filters }: { filters: Filters }) {
 
   function openCompany(id: number) {
     setOpen(false);
+    rememberList();
     router.push(`/companies/${id}`);
   }
 

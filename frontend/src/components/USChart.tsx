@@ -32,8 +32,8 @@ export function USChart({ years }: { years: USVolume[] }) {
   const labelled = new Set([years.length - 1, values.indexOf(max)]);
 
   return (
-    <figure className="mt-5">
-      <div className="relative h-56 sm:h-64">
+    <figure className="mt-8">
+      <div className="relative h-60 sm:h-72">
         <div className="absolute bottom-0 left-12 right-0 top-6">
           {ticks.map((t) => (
             <div key={t} className="absolute inset-x-0 border-t border-border" style={{ bottom: `${pct(t)}%` }} aria-hidden="true">
@@ -48,14 +48,14 @@ export function USChart({ years }: { years: USVolume[] }) {
                   key={y.year}
                   tabIndex={0}
                   aria-label={`FY${y.year}: ${formatNumber(v)} new-hire approvals`}
-                  className="group relative h-full flex-1 rounded-sm outline-none focus-visible:bg-subtle/70"
+                  className="group relative h-full flex-1 rounded-lg outline-none focus-visible:bg-subtle/70"
                 >
                   <div className="absolute inset-x-0 bottom-0 flex justify-center" style={{ height: `${pct(v)}%` }}>
                     <div className="h-full w-3/5 max-w-6 rounded-t-[4px] bg-chart transition-opacity group-hover:opacity-75 group-focus-visible:opacity-75" />
                   </div>
                   {labelled.has(i) && v > 0 && (
                     <span
-                      className="absolute inset-x-0 text-center text-xs font-medium tabular-nums text-fg group-hover:invisible group-focus-visible:invisible"
+                      className="absolute inset-x-0 text-center text-xs font-semibold tabular-nums text-fg group-hover:invisible group-focus-visible:invisible"
                       style={{ bottom: `calc(${pct(v)}% + 4px)` }}
                       aria-hidden="true"
                     >
@@ -64,10 +64,10 @@ export function USChart({ years }: { years: USVolume[] }) {
                   )}
                   <div
                     role="tooltip"
-                    className={`pointer-events-none absolute z-10 w-max max-w-64 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${tipAlign(i, years.length)}`}
+                    className={`pointer-events-none absolute z-10 w-max max-w-64 rounded-xl border border-border bg-surface px-3 py-2 text-xs opacity-0 shadow-[0_12px_28px_-10px_rgba(0,0,0,0.3)] transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 ${tipAlign(i, years.length)}`}
                     style={{ bottom: `calc(${Math.min(pct(v), 55)}% + 10px)` }}
                   >
-                    <div className="text-sm font-semibold tabular-nums text-fg">{formatNumber(v)}</div>
+                    <div className="text-base font-semibold tabular-nums text-fg">{formatNumber(v)}</div>
                     <div className="text-muted">new-hire approvals, FY{y.year}</div>
                     <div className="mt-0.5 tabular-nums text-muted">
                       {formatNumber(y.approvals_total)} approvals in all · {formatNumber(y.denials_total)} denied
