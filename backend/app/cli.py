@@ -459,7 +459,7 @@ def cmd_review(args: argparse.Namespace) -> int:
         elif args.action in ("approve", "reject"):
             status = ReviewStatus.approved if args.action == "approve" else ReviewStatus.rejected
             n = review.decide(s, [int(x) for x in args.items], status)
-            print(f"{args.action}d {n} item(s)")
+            print(f"{status.value} {n} item(s)")
         elif args.action == "export":
             n = review.export_csv(s, Path(args.items[0]), args.source)
             print(f"Wrote {n} pending item(s) to {args.items[0]}; fill the 'decision' column, then import it")
