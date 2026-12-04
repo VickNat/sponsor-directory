@@ -283,7 +283,7 @@ def test_company_detail_merges_every_source(client):
         google_id, "Google", "active", "GOOGL", "US")
     assert d["lists"] == ["sp500", "tech"] and d["is_tech"] is True
     assert d["aliases"] == ["Alphabet", "DeepMind", "DeepMind Technologies", "Google Cloud"]
-    assert d["website"] is None and d["careers_url"] is None  # not curated yet
+    assert d["website"] == "https://about.google" and "careers" in d["careers_url"]  # links.csv
 
     gb, nl, us = d["countries"]
     assert (gb["country"], gb["source"], gb["can_sponsor"]) == ("GB", "test", True)

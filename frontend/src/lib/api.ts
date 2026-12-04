@@ -42,6 +42,7 @@ export type CompanySummary = {
   locations: string[];
   routes: string[];
   us: USVolume | null; // in the page's us_year
+  careers_url: string | null;
 };
 
 export type CompanyListPage = {

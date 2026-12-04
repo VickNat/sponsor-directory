@@ -155,6 +155,7 @@ class CompanySummary(BaseModel):
     locations: list[str]  # register sites (UK towns), first few alphabetically
     routes: list[str]  # current register routes (UK/NL/DK), alphabetical
     us: USVolume | None  # in the page's us_year
+    careers_url: str | None  # curated careers landing page (tech companies, big US sponsors)
 
 
 class CompanyListPage(BaseModel):

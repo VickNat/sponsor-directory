@@ -102,7 +102,24 @@ export async function Results({ filters }: { filters: Filters }) {
                     </Link>
                     <ListBadges lists={c.lists} segment={c.segment} />
                   </div>
-                  {where && <p className="mt-0.5 text-sm text-muted">{where}</p>}
+                  {(where || c.careers_url) && (
+                    <p className="mt-0.5 text-sm text-muted">
+                      {where}
+                      {where && c.careers_url && <span aria-hidden="true"> · </span>}
+                      {c.careers_url && (
+                        // Sits above the row's stretched company link, so it stays clickable.
+                        <a
+                          href={c.careers_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="relative z-10 font-medium text-accent underline-offset-4 hover:underline"
+                        >
+                          Careers<span aria-hidden="true"> ↗</span>
+                          <span className="sr-only"> at {c.name} (opens in a new tab)</span>
+                        </a>
+                      )}
+                    </p>
+                  )}
                   {shown.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                       {shown.map((r) => (

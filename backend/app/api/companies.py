@@ -268,6 +268,7 @@ def list_companies(
             status="active" if countries_now else "inactive",
             countries=countries_now, locations=_locations(sigs), routes=_routes(sigs),
             us=_us_volume(us_signal) if us_signal is not None else None,
+            careers_url=c.careers_url,
         ))
     return schemas.CompanyListPage(
         items=items, total=total, page=page, page_size=page_size,

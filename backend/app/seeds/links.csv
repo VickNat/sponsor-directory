@@ -1,0 +1,263 @@
+name,website,careers_url
+Google,https://about.google,https://www.google.com/about/careers/applications/
+Meta,https://about.meta.com,https://www.metacareers.com
+Amazon,https://www.aboutamazon.com,https://www.amazon.jobs
+Apple,https://www.apple.com,https://www.apple.com/careers/
+Microsoft,https://www.microsoft.com,https://careers.microsoft.com
+Nvidia,https://www.nvidia.com,https://www.nvidia.com/en-us/about-nvidia/careers/
+Netflix,https://www.netflix.com,https://jobs.netflix.com
+Uber,https://www.uber.com,https://www.uber.com/careers/
+Airbnb,https://www.airbnb.com,https://careers.airbnb.com
+Booking.com,https://www.booking.com,https://careers.booking.com
+Salesforce,https://www.salesforce.com,https://careers.salesforce.com
+Oracle,https://www.oracle.com,https://www.oracle.com/careers/
+IBM,https://www.ibm.com,https://www.ibm.com/careers
+Intel,https://www.intel.com,https://jobs.intel.com
+Cisco,https://www.cisco.com,https://jobs.cisco.com
+Adobe,https://www.adobe.com,https://careers.adobe.com
+Qualcomm,https://www.qualcomm.com,https://careers.qualcomm.com
+AMD,https://www.amd.com,https://careers.amd.com
+Broadcom,https://www.broadcom.com,https://www.broadcom.com/company/careers
+PayPal,https://www.paypal.com,https://careers.pypl.com
+Block,https://block.xyz,https://block.xyz/careers
+Stripe,https://stripe.com,https://stripe.com/jobs
+Databricks,https://www.databricks.com,https://www.databricks.com/company/careers
+OpenAI,https://openai.com,https://openai.com/careers/
+Anthropic,https://www.anthropic.com,https://www.anthropic.com/careers
+SpaceX,https://www.spacex.com,https://www.spacex.com/careers/
+Palantir,https://www.palantir.com,https://www.palantir.com/careers/
+Snowflake,https://www.snowflake.com,https://careers.snowflake.com
+Datadog,https://www.datadoghq.com,https://careers.datadoghq.com
+CrowdStrike,https://www.crowdstrike.com,https://www.crowdstrike.com/careers/
+Cloudflare,https://www.cloudflare.com,https://www.cloudflare.com/careers/
+MongoDB,https://www.mongodb.com,https://www.mongodb.com/company/careers
+Twilio,https://www.twilio.com,https://www.twilio.com/en-us/company/jobs
+Okta,https://www.okta.com,https://www.okta.com/company/careers/
+Workday,https://www.workday.com,https://www.workday.com/en-us/company/careers/overview.html
+ServiceNow,https://www.servicenow.com,https://careers.servicenow.com
+Atlassian,https://www.atlassian.com,https://www.atlassian.com/company/careers
+Shopify,https://www.shopify.com,https://www.shopify.com/careers
+Snap,https://snap.com,https://careers.snap.com
+Pinterest,https://www.pinterest.com,https://www.pinterestcareers.com
+Reddit,https://redditinc.com,https://redditinc.com/careers
+Roblox,https://corp.roblox.com,https://careers.roblox.com
+Unity,https://unity.com,https://unity.com/careers
+Dropbox,https://www.dropbox.com,https://jobs.dropbox.com
+Coinbase,https://www.coinbase.com,https://www.coinbase.com/careers
+Robinhood,https://robinhood.com,https://careers.robinhood.com
+DoorDash,https://www.doordash.com,https://careers.doordash.com
+Lyft,https://www.lyft.com,https://www.lyft.com/careers
+Instacart,https://www.instacart.com,https://instacart.careers
+Rippling,https://www.rippling.com,https://www.rippling.com/careers
+Ramp,https://ramp.com,https://ramp.com/careers
+Plaid,https://plaid.com,https://plaid.com/careers/
+Brex,https://www.brex.com,https://www.brex.com/careers
+Figma,https://www.figma.com,https://www.figma.com/careers/
+Notion,https://www.notion.com,https://www.notion.com/careers
+Canva,https://www.canva.com,https://www.lifeatcanva.com
+Discord,https://discord.com,https://discord.com/careers
+Epic Games,https://www.epicgames.com,https://www.epicgames.com/site/en-US/careers
+Electronic Arts,https://www.ea.com,https://www.ea.com/careers
+Bloomberg,https://www.bloomberg.com/company,https://www.bloomberg.com/company/what-we-do/careers/
+Zoom,https://www.zoom.com,https://careers.zoom.us
+Zendesk,https://www.zendesk.com,https://jobs.zendesk.com
+Hugging Face,https://huggingface.co,https://apply.workable.com/huggingface/
+EPAM,https://www.epam.com,https://www.epam.com/careers
+Thoughtworks,https://www.thoughtworks.com,https://www.thoughtworks.com/careers
+Cognizant,https://www.cognizant.com,https://careers.cognizant.com
+Accenture,https://www.accenture.com,https://www.accenture.com/careers
+ByteDance,https://www.bytedance.com,https://jobs.bytedance.com/en/
+Samsung,https://www.samsung.com,https://www.samsung.com/us/careers/
+Sony,https://www.sony.com,https://www.sony.com/en/SonyInfo/Careers/
+Infosys,https://www.infosys.com,https://www.infosys.com/careers.html
+Tata Consultancy Services,https://www.tcs.com,https://www.tcs.com/careers
+Wipro,https://www.wipro.com,https://careers.wipro.com
+HCLTech,https://www.hcltech.com,https://www.hcltech.com/careers
+Tech Mahindra,https://www.techmahindra.com,https://careers.techmahindra.com
+LTIMindtree,https://www.ltimindtree.com,https://www.ltimindtree.com/careers/
+Capgemini,https://www.capgemini.com,https://www.capgemini.com/careers/
+Atos,https://atos.net,https://atos.net/en/careers
+Mistral AI,https://mistral.ai,https://mistral.ai/careers
+SAP,https://www.sap.com,https://jobs.sap.com
+Zalando,https://corporate.zalando.com,https://jobs.zalando.com
+Delivery Hero,https://www.deliveryhero.com,https://careers.deliveryhero.com
+N26,https://n26.com,https://n26.com/en/careers
+Spotify,https://www.spotify.com,https://www.lifeatspotify.com
+Klarna,https://www.klarna.com,https://www.klarna.com/careers/
+Ericsson,https://www.ericsson.com,https://www.ericsson.com/en/careers
+Nokia,https://www.nokia.com,https://www.nokia.com/about-us/careers/
+Supercell,https://supercell.com,https://supercell.com/en/careers/
+Wolt,https://wolt.com,https://careers.wolt.com
+Bolt,https://bolt.eu,https://bolt.eu/en/careers/
+Pipedrive,https://www.pipedrive.com,https://www.pipedrive.com/en/jobs
+ASML,https://www.asml.com,https://www.asml.com/en/careers
+Adyen,https://www.adyen.com,https://careers.adyen.com
+Philips,https://www.philips.com,https://www.careers.philips.com
+Prosus,https://www.prosus.com,
+Just Eat Takeaway,https://www.justeattakeaway.com,https://careers.justeattakeaway.com
+Mollie,https://www.mollie.com,https://jobs.mollie.com
+bunq,https://www.bunq.com,https://www.bunq.com/careers
+Picnic,https://picnic.app,https://jobs.picnic.app
+Miro,https://miro.com,https://miro.com/careers/
+Elastic,https://www.elastic.co,https://www.elastic.co/about/careers
+Optiver,https://optiver.com,https://optiver.com/working-at-optiver/
+TomTom,https://www.tomtom.com,https://www.tomtom.com/careers/
+Arm,https://www.arm.com,https://careers.arm.com
+Revolut,https://www.revolut.com,https://www.revolut.com/careers/
+Monzo,https://monzo.com,https://monzo.com/careers
+Wise,https://wise.com,https://wise.jobs
+Ocado,https://www.ocadogroup.com,https://careers.ocadogroup.com
+Sage,https://www.sage.com,https://www.sage.com/en-gb/company/careers/
+Darktrace,https://www.darktrace.com,https://darktrace.com/careers
+Deliveroo,https://deliveroo.co.uk,https://careers.deliveroo.co.uk
+Skyscanner,https://www.skyscanner.net,https://www.skyscanner.net/jobs
+Graphcore,https://www.graphcore.ai,https://www.graphcore.ai/careers
+Starling Bank,https://www.starlingbank.com,https://www.starlingbank.com/careers/
+Checkout.com,https://www.checkout.com,https://www.checkout.com/careers
+GoCardless,https://gocardless.com,https://gocardless.com/about/careers/
+Trustpilot,https://www.trustpilot.com,https://corporate.trustpilot.com/careers
+Pleo,https://www.pleo.io,https://www.pleo.io/en/careers
+Netcompany,https://www.netcompany.com,https://www.netcompany.com/careers
+Milestone Systems,https://www.milestonesys.com,https://www.milestonesys.com/company/careers/
+Templafy,https://www.templafy.com,https://www.templafy.com/careers/
+GitLab,https://about.gitlab.com,https://about.gitlab.com/jobs/
+Confluent,https://www.confluent.io,https://careers.confluent.io
+JetBrains,https://www.jetbrains.com,https://www.jetbrains.com/careers/
+monday.com,https://monday.com,https://monday.com/careers
+Grammarly,https://www.grammarly.com,https://www.grammarly.com/jobs
+Wix,https://www.wix.com,https://careers.wix.com
+Asana,https://asana.com,https://asana.com/jobs
+Zscaler,https://www.zscaler.com,https://www.zscaler.com/careers
+HubSpot,https://www.hubspot.com,https://www.hubspot.com/careers
+Docusign,https://www.docusign.com,https://careers.docusign.com
+Duolingo,https://www.duolingo.com,https://careers.duolingo.com
+Samsara,https://www.samsara.com,https://www.samsara.com/company/careers
+UiPath,https://www.uipath.com,https://www.uipath.com/company/careers
+Celonis,https://www.celonis.com,https://www.celonis.com/careers/
+Personio,https://www.personio.com,https://www.personio.com/about-personio/careers/
+Contentful,https://www.contentful.com,https://www.contentful.com/careers/
+King,https://www.king.com,https://careers.king.com
+Sinch,https://www.sinch.com,https://www.sinch.com/careers/
+GetYourGuide,https://www.getyourguide.com,https://careers.getyourguide.com
+Synthesia,https://www.synthesia.io,https://www.synthesia.io/careers
+Wayve,https://wayve.ai,https://wayve.ai/careers/
+ElevenLabs,https://elevenlabs.io,https://elevenlabs.io/careers
+Cohere,https://cohere.com,https://cohere.com/careers
+Scale AI,https://scale.com,https://scale.com/careers
+Perplexity,https://www.perplexity.ai,https://www.perplexity.ai/hub/careers
+Vercel,https://vercel.com,https://vercel.com/careers
+Supabase,https://supabase.com,https://supabase.com/careers
+Toast,https://pos.toasttab.com,https://careers.toasttab.com
+Chime,https://www.chime.com,https://careers.chime.com
+Affirm,https://www.affirm.com,https://www.affirm.com/careers
+SoFi,https://www.sofi.com,https://www.sofi.com/careers/
+TrueLayer,https://truelayer.com,https://truelayer.com/careers
+Ebury,https://ebury.com,https://careers.ebury.com
+Zopa,https://www.zopa.com,https://www.zopa.com/careers
+OakNorth,https://oaknorth.com,https://oaknorth.com/careers/
+eToro,https://www.etoro.com,https://www.etoro.com/about/careers/
+Nubank,https://nubank.com.br,https://international.nubank.com.br/careers/
+Infineon,https://www.infineon.com,https://www.infineon.com/cms/en/careers/
+STMicroelectronics,https://www.st.com,https://www.st.com/content/st_com/en/about/careers.html
+TSMC,https://www.tsmc.com,https://careers.tsmc.com
+Raspberry Pi,https://www.raspberrypi.com,https://www.raspberrypi.com/jobs/
+Nordic Semiconductor,https://www.nordicsemi.com,https://www.nordicsemi.com/About-us/Careers
+Logitech,https://www.logitech.com,https://jobs.logitech.com
+Globant,https://www.globant.com,https://career.globant.com
+Endava,https://www.endava.com,https://careers.endava.com
+Kainos,https://www.kainos.com,https://careers.kainos.com
+Sopra Steria,https://www.soprasteria.com,https://www.soprasteria.com/careers
+NTT Data,https://www.nttdata.com/global/en/,https://www.nttdata.com/global/en/careers
+Fujitsu,https://www.fujitsu.com,https://www.fujitsu.com/global/about/careers/
+Mphasis,https://www.mphasis.com,https://careers.mphasis.com
+Persistent Systems,https://www.persistent.com,https://www.persistent.com/careers/
+Akamai Technologies,,https://www.akamai.com/careers
+Amphenol,,https://www.amphenol.com/careers
+Analog Devices,,https://www.analog.com/en/about-adi/careers.html
+Applied Materials,,https://www.appliedmaterials.com/us/en/careers.html
+Arista Networks,,https://www.arista.com/en/careers
+Autodesk,,https://www.autodesk.com/careers/overview
+CDW Corporation,,https://www.cdwjobs.com
+Cadence Design Systems,,https://www.cadence.com/en_US/home/company/careers.html
+Ciena,,https://www.ciena.com/careers
+Coherent Corp.,,https://www.coherent.com/company/careers
+Corning Inc.,,https://www.corning.com/worldwide/en/careers.html
+Dell Technologies,,https://jobs.dell.com
+"F5, Inc.",,https://www.f5.com/company/careers
+Fair Isaac,,https://www.fico.com/en/careers
+Fidelity National Information Services,,https://www.fisglobal.com/careers
+Fiserv,,https://www.fiserv.com/en/careers.html
+Fortinet,,https://www.fortinet.com/corporate/careers
+Gartner,,https://jobs.gartner.com
+Global Payments,,https://www.globalpayments.com/careers
+GoDaddy,,https://careers.godaddy
+HP Inc.,,https://jobs.hp.com
+Hewlett Packard Enterprise,,https://careers.hpe.com
+Intuit,,https://www.intuit.com/careers/
+Jabil,,https://careers.jabil.com
+KLA Corporation,,https://www.kla.com/careers
+Keysight Technologies,,https://jobs.keysight.com
+Lam Research,,https://careers.lamresearch.com
+Marvell Technology,,https://www.marvell.com/company/careers.html
+Mastercard,,https://careers.mastercard.com
+Microchip Technology,,https://careers.microchip.com
+Micron Technology,,https://careers.micron.com
+Motorola Solutions,,https://www.motorolasolutions.com/en_us/about/careers.html
+NXP Semiconductors,,https://www.nxp.com/company/about-nxp/careers:CAREERS
+NetApp,,https://careers.netapp.com
+ON Semiconductor,,https://www.onsemi.com/careers
+PTC Inc.,,https://www.ptc.com/en/about/careers
+Palo Alto Networks,,https://jobs.paloaltonetworks.com
+Seagate Technology,,https://www.seagate.com/jobs/
+Skyworks Solutions,,https://careers.skyworksinc.com
+Supermicro,,https://www.supermicro.com/en/jobs
+Synopsys,,https://careers.synopsys.com
+TE Connectivity,,https://careers.te.com
+Take-Two Interactive,,https://www.take2games.com/careers
+Teradyne,,https://www.teradyne.com/careers/
+Texas Instruments,,https://careers.ti.com
+Trimble Inc.,,https://www.trimble.com/en/careers
+Tyler Technologies,,https://www.tylertech.com/careers
+Verisign,,https://www.verisign.com/en_US/company-information/verisign-careers/index.xhtml
+Visa Inc.,,https://corporate.visa.com/en/jobs/
+Western Digital,,https://jobs.westerndigital.com
+Zebra Technologies,,https://www.zebra.com/us/en/about-zebra/careers.html
+Goldman Sachs,,https://www.goldmansachs.com/careers/
+"Tesla, Inc.",,https://www.tesla.com/careers
+JPMorgan Chase,,https://careers.jpmorgan.com
+Capital One,,https://www.capitalonecareers.com
+Morgan Stanley,,https://www.morganstanley.com/careers
+Cummins,,https://www.cummins.com/careers
+American Express,,https://www.americanexpress.com/en-us/careers/
+BlackRock,,https://careers.blackrock.com
+eBay Inc.,,https://jobs.ebayinc.com
+Amgen,,https://careers.amgen.com
+Ford Motor Company,,https://corporate.ford.com/careers.html
+General Motors,,https://search-careers.gm.com
+Bank of America,,https://careers.bankofamerica.com
+Citigroup,,https://jobs.citi.com
+Wells Fargo,,https://www.wellsfargojobs.com
+Home Depot (The),,https://careers.homedepot.com
+Bristol Myers Squibb,,https://careers.bms.com
+T-Mobile US,,https://www.t-mobile.com/careers
+AbbVie,,https://careers.abbvie.com
+Medtronic,,https://www.medtronic.com/en-us/our-company/careers.html
+Schlumberger,,https://careers.slb.com
+Caterpillar Inc.,,https://careers.caterpillar.com
+Regeneron Pharmaceuticals,,https://careers.regeneron.com
+State Street Corporation,,https://careers.statestreet.com
+"Nike, Inc.",,https://careers.nike.com
+Intuitive Surgical,,https://careers.intuitive.com
+Eaton Corporation,,https://www.eaton.com/us/en-us/company/careers.html
+NextEra Energy,,https://jobs.nexteraenergy.com
+Thermo Fisher Scientific,,https://jobs.thermofisher.com
+Axon Enterprise,,https://www.axon.com/careers
+Gilead Sciences,,https://www.gilead.com/careers
+Charles Schwab Corporation,,https://www.schwabjobs.com
+Deere & Company,,https://www.deere.com/en/our-company/john-deere-careers/
+IQVIA,,https://jobs.iqvia.com
+Becton Dickinson,,https://jobs.bd.com
+Blackstone Inc.,,https://www.blackstone.com/careers/
+Veeva Systems,,https://careers.veeva.com
+Boeing,,https://jobs.boeing.com
+Intercontinental Exchange,,https://careers.ice.com

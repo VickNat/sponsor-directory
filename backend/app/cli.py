@@ -38,6 +38,7 @@ import sys
 import time
 from collections import Counter
 
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
 
@@ -203,6 +204,8 @@ def cmd_seed(_args: argparse.Namespace) -> int:
     with session_scope() as s:
         r = load_seeds(s)
     print(f"Seeded {r.companies:,} canonical companies ({r.created:,} new, {r.updated:,} updated)")
+    if r.unmatched_links:
+        print(f"  links.csv names with no seed company: {', '.join(r.unmatched_links)}")
     print(f"  S&P 500: {r.sp500:,}   tech: {r.tech:,}   on both lists: {r.both:,}   aliases: {r.aliases:,}")
     if r.dropped_from_lists:
         print(f"  {r.dropped_from_lists:,} previously seeded companies are no longer on any seed list")
@@ -447,6 +450,33 @@ def cmd_uscis(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_links(args: argparse.Namespace) -> int:
+    from app.config import get_settings
+    from app.entities import links
+    from app.entities.seeds import merge_seeds, read_sp500
+
+    if args.action == "websites":
+        sp, _ = merge_seeds(read_sp500())
+        names = {c.cik: c.name for c in sp if c.cik}
+        with httpx.Client(headers={"User-Agent": get_settings().http_user_agent}, timeout=60) as c:
+            sites = links.wikidata_websites(sorted(names), c)
+        links.write_websites(sites, names)
+        print(f"Wikidata websites for {len(sites)} of {len(names)} S&P 500 companies -> app/seeds/websites.csv")
+        return 0
+
+    rows = links.read_links()
+    urls = sorted({u for r in rows for u in (r["website"], r["careers_url"]) if u})
+    results = links.check_urls(urls)
+    by = {"ok": 0, "blocked": 0, "broken": 0}
+    for r in results:
+        by[r.verdict] += 1
+    print(f"Checked {len(results)} links: {by['ok']} ok, {by['blocked']} refuse scripts, {by['broken']} broken")
+    for r in sorted(results, key=lambda x: x.verdict):
+        if r.verdict != "ok":
+            print(f"  {r.verdict:<8} {r.status or '-':<4} {r.url}  {r.error or ''}")
+    return 1 if by["broken"] else 0
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     from pathlib import Path
 
@@ -576,6 +606,10 @@ def main(argv: list[str] | None = None) -> int:
     p_uscis.add_argument("--refetch-latest", action="store_true", help="re-query the latest year")
     p_uscis.add_argument("--limit", type=int, default=60)
     p_uscis.set_defaults(func=cmd_uscis)
+
+    p_links = sub.add_parser("links", help="company websites (Wikidata) and curated link checks")
+    p_links.add_argument("action", choices=["websites", "check"])
+    p_links.set_defaults(func=cmd_links)
 
     p_review = sub.add_parser("review", help="work through uncertain matches")
     p_review.add_argument("action", choices=["list", "approve", "reject", "export", "import"])

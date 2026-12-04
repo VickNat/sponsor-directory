@@ -13,6 +13,7 @@ from pathlib import Path
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.entities.links import pad_cik, read_links, read_websites
 from app.entities.normalize import company_key
 from app.models import (
     CanonicalCompany,
@@ -100,6 +101,7 @@ class SeedCompany:
     sector: str | None = None
     segment: str | None = None  # one of SEGMENTS, for tech companies
     ticker: str | None = None
+    cik: str | None = None  # SEC CIK, 10 digits (S&P 500 companies)
     from_tech_list: bool = False
 
     def keys(self) -> set[str]:
@@ -123,6 +125,7 @@ def read_sp500(path: Path = SEED_DIR / "sp500.csv") -> list[SeedCompany]:
                     or GICS_SEGMENTS.get(r["GICS Sub-Industry"]) == "fintech",
                     sector=r["GICS Sector"] or None,
                     segment=GICS_SEGMENTS.get(r["GICS Sub-Industry"]),
+                    cik=pad_cik(r.get("CIK")),
                     ticker=r["Symbol"] or None,
                 )
             )
@@ -214,6 +217,7 @@ def merge_seeds(entries: list[SeedCompany]) -> tuple[list[SeedCompany], list[lis
             sector=(sp.sector if sp else None)
             or SEGMENT_SECTOR.get(next((m.segment for m in members if m.segment), "")),
             ticker=sp.ticker if sp else None,
+            cik=sp.cik if sp else None,
             from_tech_list=any(m.from_tech_list for m in members),
         )
         merged.append(company)
@@ -232,12 +236,18 @@ class SeedReport:
     both: int = 0
     aliases: int = 0
     dropped_from_lists: int = 0
+    unmatched_links: list[str] = field(default_factory=list)
     merges: list[list[str]] = field(default_factory=list)
 
 
 def load_seeds(session: Session) -> SeedReport:
     merged, merges = merge_seeds(with_aliases(read_sp500() + read_tech(), read_aliases()))
     report = SeedReport(merges=merges)
+    # links.csv rows are matched to a seed by any of its names (key), like aliases.
+    links_by_key = {company_key(r["name"]): r for r in read_links()}
+    seed_keys = set().union(*(m.keys() for m in merged))
+    report.unmatched_links = sorted(r["name"] for k, r in links_by_key.items() if k not in seed_keys)
+    websites = read_websites()
     existing = {
         c.seed_key: c
         for c in session.scalars(select(CanonicalCompany).where(CanonicalCompany.seed_key.is_not(None)))
@@ -261,6 +271,9 @@ def load_seeds(session: Session) -> SeedReport:
         company.is_tech = s.is_tech
         company.sector = s.sector
         company.tech_segment = s.segment if s.is_tech else None
+        link = next((links_by_key[k] for k in sorted(s.keys()) if k in links_by_key), {})
+        company.website = link.get("website") or websites.get(s.cik or "") or None
+        company.careers_url = link.get("careers_url") or None
         company.ticker = s.ticker
         company.updated_at = utcnow()
         session.flush()
