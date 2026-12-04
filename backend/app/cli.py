@@ -467,6 +467,51 @@ def cmd_uscis(args: argparse.Namespace) -> int:
     return 1
 
 
+def cmd_jobs(args: argparse.Namespace) -> int:
+    from app.db import SessionLocal
+    from app.jobs import ats, detect
+    from app.jobs.refresh import refresh_jobs
+    from app.models import CanonicalCompany, JobBoard
+
+    if args.action == "fetch":
+        with SessionLocal() as s:
+            r = refresh_jobs(s, concurrency=args.concurrency, only=args.board)
+        print(f"Boards {r.boards}: {r.ok} ok, {r.failed} failed ({r.seconds:.0f}s)")
+        print(f"  postings listed {r.listed:,}; in GB/NL/DK/US {r.kept:,}; "
+              f"added {r.added:,}, removed {r.removed:,}, dropped from failing boards {r.dropped_stale:,}")
+        if r.unmatched:
+            print(f"  job_boards.csv names matching no seed company: {', '.join(r.unmatched)}")
+        for e in r.errors[:20]:
+            print(f"  ! {e}")
+        # Fail (GitHub emails) when a large share of boards fail: likely a systemic problem.
+        return 1 if r.boards and r.failed > max(3, r.boards // 4) else 0
+
+    if args.action == "status":
+        with SessionLocal() as s:
+            rows = s.execute(
+                select(CanonicalCompany.canonical_name, JobBoard.ats, JobBoard.board, JobBoard.jobs_listed,
+                       JobBoard.jobs_kept, JobBoard.last_ok_at, JobBoard.last_error)
+                .join(CanonicalCompany, CanonicalCompany.id == JobBoard.company_id)
+                .order_by(JobBoard.jobs_kept.desc(), CanonicalCompany.canonical_name)
+            ).all()
+        for name, a, b, listed, kept, ok_at, err in rows:
+            when = ok_at.strftime("%Y-%m-%d %H:%M") if ok_at else "never"
+            print(f"  {name[:24]:<24} {a:<10} {b:<16} {kept:>5}/{listed:<5} ok {when}"
+                  + (f"  ! {err[:60]}" if err else ""))
+        print(f"{len(rows)} boards, {sum(r[4] for r in rows):,} roles in GB/NL/DK/US")
+        return 0
+
+    if args.action == "detect":
+        with SessionLocal() as s, ats.client() as http:
+            found = detect.suggest(s, http, concurrency=args.concurrency)
+        for g in found:
+            print(f"  {g.company[:24]:<24} {g.ats:<10} {g.board:<18} {g.region or '-':<3} "
+                  f"{g.postings:>5}  {g.evidence}")
+        print(f"{len(found)} suggestions. Check each one, then add the right ones to app/seeds/job_boards.csv.")
+        return 0
+    return 2
+
+
 def cmd_links(args: argparse.Namespace) -> int:
     from app.config import get_settings
     from app.entities import links
@@ -623,6 +668,12 @@ def main(argv: list[str] | None = None) -> int:
     p_uscis.add_argument("--refetch-latest", action="store_true", help="re-query the latest year")
     p_uscis.add_argument("--limit", type=int, default=60)
     p_uscis.set_defaults(func=cmd_uscis)
+
+    p_jobs = sub.add_parser("jobs", help="open roles from companies' public ATS job boards")
+    p_jobs.add_argument("action", choices=["fetch", "status", "detect"])
+    p_jobs.add_argument("--board", help="fetch only this board (its token, e.g. stripe)")
+    p_jobs.add_argument("--concurrency", type=int, default=4)
+    p_jobs.set_defaults(func=cmd_jobs)
 
     p_links = sub.add_parser("links", help="company websites (Wikidata) and curated link checks")
     p_links.add_argument("action", choices=["websites", "check"])

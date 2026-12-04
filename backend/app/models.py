@@ -440,3 +440,61 @@ class USCISTaxID(Base):
         PrimaryKeyConstraint("company_id", "tax_id", name="pk_uscis_tax_ids"),
         Index("ix_uscis_tax_ids_tax_id", "tax_id"),
     )
+
+
+# =================================================================================================
+# Open roles (app/jobs): postings from the public job-board APIs that companies publish through
+# their applicant tracking system (Greenhouse, Ashby, Lever). Curated in app/seeds/job_boards.csv.
+# =================================================================================================
+
+
+class JobBoard(Base):
+    """One company's public job board on an ATS, and how its last fetch went."""
+
+    __tablename__ = "job_boards"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("canonical_companies.id", ondelete="CASCADE"))
+    ats: Mapped[str] = mapped_column(String(16))  # greenhouse | ashby | lever
+    board: Mapped[str] = mapped_column(String(128))  # the ATS's board token / site name
+    region: Mapped[str] = mapped_column(String(8), default="", server_default="")  # lever: "" or "eu"
+    last_fetched_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_ok_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_error: Mapped[str | None] = mapped_column(Text)
+    jobs_listed: Mapped[int] = mapped_column(Integer, default=0)  # everything on the board
+    jobs_kept: Mapped[int] = mapped_column(Integer, default=0)  # in a country we cover
+
+    __table_args__ = (
+        UniqueConstraint("ats", "board", name="uq_job_boards_ats_board"),
+        Index("ix_job_boards_company", "company_id"),
+    )
+
+
+class Job(Base):
+    """An open role in a country we cover (GB, NL, DK, US). Removed when it leaves the board."""
+
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    board_id: Mapped[int] = mapped_column(ForeignKey("job_boards.id", ondelete="CASCADE"))
+    company_id: Mapped[int] = mapped_column(ForeignKey("canonical_companies.id", ondelete="CASCADE"))
+    external_id: Mapped[str] = mapped_column(String(128))  # the ATS's id for the posting
+    title: Mapped[str] = mapped_column(String(512))
+    department: Mapped[str | None] = mapped_column(String(256))
+    location: Mapped[str] = mapped_column(String(1024), default="")  # as the board shows it
+    countries: Mapped[str] = mapped_column(String(32), default="")  # "GB,US", display order
+    workplace: Mapped[str | None] = mapped_column(String(16))  # onsite | hybrid | remote
+    url: Mapped[str] = mapped_column(String(1024))  # the posting on the company's own site/board
+    posted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    salary_min: Mapped[int | None] = mapped_column(Integer)
+    salary_max: Mapped[int | None] = mapped_column(Integer)
+    salary_currency: Mapped[str | None] = mapped_column(String(3))
+    salary_interval: Mapped[str | None] = mapped_column(String(16))  # year | month | hour | ...
+    first_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("board_id", "external_id", name="uq_jobs_board_external"),
+        Index("ix_jobs_company", "company_id"),
+        Index("ix_jobs_posted", "posted_at"),
+    )

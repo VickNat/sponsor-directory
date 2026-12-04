@@ -1,0 +1,51 @@
+# Daily refresh of open roles in the production database (Neon) from the companies' own public
+# job-board APIs (Greenhouse, Ashby, Lever), for the boards curated in
+# backend/app/seeds/job_boards.csv. One request per board (~70), once a day, honest user agent.
+# Filled roles disappear the next day; a board that keeps failing has its roles dropped after a week.
+#
+# Needs the repository secret DATABASE_URL = Neon *direct* connection string (no "-pooler").
+name: Refresh jobs
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # 07:00 UTC daily, after the register refresh
+  workflow_dispatch:
+
+# Shared with the other refresh workflows: they all write to Neon, so they never run at once.
+concurrency:
+  group: neon-writes
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0 (no floating major tag exists)
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          working-directory: backend
+
+      - name: Check DATABASE_URL secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the DATABASE_URL repository secret (Neon direct connection string)."
+            exit 1
+          fi
+
+      - name: Install
+        run: uv sync --frozen --no-dev
+
+      - name: Apply migrations
+        run: uv run --no-sync alembic upgrade head
+
+      - name: Fetch every job board and update open roles
+        run: uv run --no-sync python -m app.cli jobs fetch
