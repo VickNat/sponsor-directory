@@ -59,6 +59,7 @@ def test_default_is_licensed_and_not_refused_newest_first(client):
     assert titles(client.get("/jobs")) == ["Backend Engineer", "Data Scientist", "iOS Engineer", "Platform Engineer"]
     body = client.get("/jobs").json()
     assert body["countries"] == {"GB": 3, "NL": 0, "DK": 0, "US": 1}
+    assert body["totals"] == {"likely": 4, "offered": 1, "any": 6}
     plat = next(i for i in body["items"] if i["title"] == "Platform Engineer")
     assert (plat["countries"], plat["licensed_in"]) == (["GB", "US"], ["GB"])
     assert client.get("/jobs").headers["cache-control"].startswith("public")

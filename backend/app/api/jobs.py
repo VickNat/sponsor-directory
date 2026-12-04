@@ -89,6 +89,10 @@ def list_jobs(
     ).all() if total else []
     # Per-country counts under every other filter, so the chips can say how many each would show.
     by_country = {c: session.scalar(base.where(*job_conditions(country=c, **args))) or 0 for c in ORDER}
+    # And per sponsorship view, so the page can label all three options from this one response.
+    totals = {mode: total if mode == sponsorship else
+              session.scalar(base.where(*job_conditions(country=cc, **{**args, "sponsorship": mode}))) or 0
+              for mode in ("likely", "offered", "any")}
 
     items = []
     for j, c in rows:
@@ -105,7 +109,8 @@ def list_jobs(
             company=schemas.JobCompany(id=c.id, name=c.canonical_name, is_tech=c.is_tech, segment=c.tech_segment),
         ))
     return schemas.JobsPage(items=items, total=total, page=page, page_size=page_size,
-                            pages=math.ceil(total / page_size) if total else 0, countries=by_country)
+                            pages=math.ceil(total / page_size) if total else 0, countries=by_country,
+                            totals=totals)
 
 
 ELSEWHERE_MAX = 40

@@ -1,0 +1,38 @@
+# Times the live site from GitHub's network (a neutral vantage point, unlike a home connection):
+# time to first byte and total for the main pages and the API calls behind them, three rounds each.
+# Run it by hand from the Actions tab before and after performance work.
+name: Perf check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE: https://sponsor-directory-ttju.vercel.app
+      API: https://sponsor-directory-sigma.vercel.app
+    steps:
+      - name: Pages and API calls
+        run: |
+          measure() {
+            for i in 1 2 3; do
+              curl -s -o /dev/null -w "%{time_starttransfer} %{time_total} %{http_code}\n" "$1"
+            done | awk -v u="$2" '{t+=$1; T+=$2; if ($1 > w) w = $1; c = $3}
+              END {printf "%-46s ttfb avg %.2fs worst %.2fs | total avg %.2fs | %s\n", u, t/NR, w, T/NR, c}'
+          }
+          echo "== static files (network baseline)"
+          measure "$SITE/robots.txt" "robots.txt"
+          echo "== pages"
+          for p in / /jobs "/jobs?country=GB&sponsor=offered" /companies "/companies/501-stripe" /new /about; do
+            measure "$SITE$p" "$p"
+          done
+          echo "== API"
+          for q in "/jobs?page_size=25" "/jobs?page_size=1&sponsorship=offered" "/companies?page_size=25&scope=notable" \
+                   "/companies/501" "/new-sponsors?days=7&limit=100" "/sources" "/health"; do
+            measure "$API$q" "api$q"
+          done

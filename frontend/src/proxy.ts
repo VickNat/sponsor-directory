@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { COUNTRY_COOKIE, parsePref } from "@/lib/prefs";
 import { companySlug } from "@/lib/slug";
 
 const API_URL = (process.env.API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
@@ -15,10 +16,17 @@ const DIRECTORY_PARAMS = ["q", "all", "country", "route", "tech", "sector", "sp5
 export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === "/") {
     // Old directory links (/?tech=1&country=GB) move to /companies, permanently.
-    if (!DIRECTORY_PARAMS.some((p) => request.nextUrl.searchParams.has(p))) return NextResponse.next();
+    if (DIRECTORY_PARAMS.some((p) => request.nextUrl.searchParams.has(p))) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/companies";
+      return NextResponse.redirect(url, 308);
+    }
+    // A visitor who picked a "Working in" country gets that country's prerendered home page.
+    const pref = parsePref(request.cookies.get(COUNTRY_COOKIE)?.value);
+    if (!pref) return NextResponse.next();
     const url = request.nextUrl.clone();
-    url.pathname = "/companies";
-    return NextResponse.redirect(url, 308);
+    url.pathname = `/landing/${pref.toLowerCase()}`;
+    return NextResponse.rewrite(url);
   }
   const id = request.nextUrl.pathname.split("/")[2];
   try {

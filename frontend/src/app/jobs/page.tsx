@@ -44,18 +44,12 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
   await connection(); // request-time on purpose: the preference cookie, and "posted 3 days ago"
   const f = parseJobFilters(await searchParams, await preferredCountry());
   let data: JobsPage;
-  let modeTotals: Partial<Record<JobSponsorship, number>>;
   try {
-    const others = SPONSORSHIP.map((s) => s.key).filter((k) => k !== f.sponsorship);
-    const [page, ...rest] = await Promise.all([
-      api.jobs(f, PAGE),
-      ...others.map((k) => api.jobs({ ...f, sponsorship: k, page: 1 }, 1)),
-    ]);
-    data = page;
-    modeTotals = Object.fromEntries([[f.sponsorship, page.total], ...others.map((k, i) => [k, rest[i].total])]);
+    data = await api.jobs(f, PAGE); // one call: the page, the country counts and all three view totals
   } catch (e) {
     return <ErrorPanel title="Couldn’t load jobs" message={e instanceof ApiError ? e.message : "Something went wrong."} />;
   }
+  const modeTotals = data.totals;
   const go = (change: Partial<JobFilters>) => jobsHref({ ...f, page: 1, job: null, ...change });
   const selected = data.items.find((j) => j.id === f.job) ?? data.items[0] ?? null;
   const companyName = f.company ? (data.items[0]?.company.name ?? null) : null;

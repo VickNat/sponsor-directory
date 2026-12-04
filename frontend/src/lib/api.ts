@@ -196,6 +196,7 @@ export type JobsPage = {
   page_size: number;
   pages: number;
   countries: Record<string, number>;
+  totals: Partial<Record<JobSponsorship, number>>; // per sponsorship view, under the other filters
 };
 
 /** A sponsoring tech company that lists roles only on its own careers site (GET /jobs/elsewhere). */
