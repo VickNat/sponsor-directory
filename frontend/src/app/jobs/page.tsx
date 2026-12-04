@@ -4,41 +4,34 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
-import { JobList } from "@/components/JobList";
+import { JobPreview, JobRow } from "@/components/JobBoard";
+import { Monogram } from "@/components/Monogram";
 import { ErrorPanel } from "@/components/Results";
 import { api, ApiError, type CareersSite, type JobFilters, type JobSponsorship, type JobsPage } from "@/lib/api";
 import { countryInText, countryName, countryShort, formatNumber, SEGMENTS, segmentShort } from "@/lib/format";
 import { JOB_COUNTRIES, jobsHref, parseJobFilters } from "@/lib/jobs";
+import { preferredCountry } from "@/lib/prefs-server";
 import { companyHref } from "@/lib/slug";
 
 export const metadata: Metadata = {
   title: "Jobs at visa sponsors",
   description:
-    "Open roles at tech companies licensed to sponsor work visas in the UK, the Netherlands, Denmark and the US, straight from their own job boards.",
+    "Open roles at employers licensed to sponsor work visas in the UK, the Netherlands, Denmark and the US, straight from their own job boards.",
   alternates: { canonical: "/jobs" },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const SPONSORSHIP: { key: JobSponsorship; label: string; hint: string }[] = [
-  { key: "likely", label: "Can sponsor", hint: "Licensed to sponsor in the role’s country, and the posting doesn’t say no" },
-  { key: "offered", label: "Says it sponsors", hint: "The posting itself says visa sponsorship is available" },
-  { key: "any", label: "All roles", hint: "Every open role, including ones that say they can’t sponsor" },
+  { key: "likely", label: "Can sponsor", hint: "Licensed there, and the posting doesn’t say no" },
+  { key: "offered", label: "Says it sponsors", hint: "The posting promises sponsorship" },
+  { key: "any", label: "All roles", hint: "Including roles that can’t sponsor" },
 ];
+const PAGE = 25;
 
-export default function JobsPage({ searchParams }: { searchParams: SearchParams }) {
+export default function JobsPageRoute({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 sm:px-6">
-      <section className="pb-8 pt-14 sm:pt-20">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-accent">Open roles</p>
-        <h1 className="mt-4 max-w-3xl font-serif text-[2.9rem] leading-[1.02] tracking-tight text-fg sm:text-7xl">
-          Jobs at companies that can sponsor.
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">
-          Roles from tech companies’ own job boards, checked daily, at employers licensed to sponsor work visas. A
-          listing isn’t a promise of sponsorship: we show what each posting says, in its own words.
-        </p>
-      </section>
+    <div className="mx-auto max-w-[1360px] px-4 pb-8 pt-7 sm:px-6">
       <Suspense fallback={<BoardSkeleton />}>
         <Board searchParams={searchParams} />
       </Suspense>
@@ -47,143 +40,130 @@ export default function JobsPage({ searchParams }: { searchParams: SearchParams 
   );
 }
 
-const chip = (on: boolean) =>
-  `inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
-    on ? "border-fg bg-fg text-bg" : "border-border bg-surface text-fg hover:border-fg/40"
-  }`;
-const count = (on: boolean) => `tabular-nums ${on ? "text-bg/70" : "text-muted"}`;
-
 async function Board({ searchParams }: { searchParams: SearchParams }) {
-  await connection(); // request-time on purpose: rows show "posted 3 days ago" from the current time
-  const f = parseJobFilters(await searchParams);
+  await connection(); // request-time on purpose: the preference cookie, and "posted 3 days ago"
+  const f = parseJobFilters(await searchParams, await preferredCountry());
   let data: JobsPage;
+  let modeTotals: Partial<Record<JobSponsorship, number>>;
   try {
-    data = await api.jobs(f);
+    const others = SPONSORSHIP.map((s) => s.key).filter((k) => k !== f.sponsorship);
+    const [page, ...rest] = await Promise.all([
+      api.jobs(f, PAGE),
+      ...others.map((k) => api.jobs({ ...f, sponsorship: k, page: 1 }, 1)),
+    ]);
+    data = page;
+    modeTotals = Object.fromEntries([[f.sponsorship, page.total], ...others.map((k, i) => [k, rest[i].total])]);
   } catch (e) {
     return <ErrorPanel title="Couldn’t load jobs" message={e instanceof ApiError ? e.message : "Something went wrong."} />;
   }
-  const go = (change: Partial<JobFilters>) => jobsHref({ ...f, page: 1, ...change });
+  const go = (change: Partial<JobFilters>) => jobsHref({ ...f, page: 1, job: null, ...change });
+  const selected = data.items.find((j) => j.id === f.job) ?? data.items[0] ?? null;
   const companyName = f.company ? (data.items[0]?.company.name ?? null) : null;
+  const first = (data.page - 1) * PAGE + 1;
 
+  const rail = <Rail f={f} data={data} modeTotals={modeTotals} go={go} />;
   return (
     <>
-      <div className="space-y-4">
-        <form action="/jobs" method="get" role="search" className="flex max-w-2xl gap-2">
-          <label htmlFor="jobs-q" className="sr-only">Search roles</label>
-          <input
-            id="jobs-q"
-            name="q"
-            defaultValue={f.q}
-            placeholder="Role, team or company, e.g. backend, design, Stripe"
-            className="h-12 min-w-0 flex-1 rounded-full border border-border bg-surface px-5 text-base text-fg placeholder:text-muted focus:border-fg/40 focus:outline-none"
-          />
-          {f.country && <input type="hidden" name="country" value={f.country} />}
-          {f.tech && <input type="hidden" name="tech" value={f.tech === "tech" ? "1" : f.tech} />}
-          {f.sponsorship !== "likely" && <input type="hidden" name="sponsor" value={f.sponsorship} />}
-          {f.remote && <input type="hidden" name="remote" value="1" />}
-          {f.relocation && <input type="hidden" name="relocation" value="1" />}
-          {f.company && <input type="hidden" name="company" value={f.company} />}
-          <button type="submit" className="h-12 shrink-0 rounded-full bg-fg px-5 text-sm font-medium text-bg hover:opacity-90">
-            Search
-          </button>
-        </form>
+      <SearchBar f={f} />
 
-        <nav aria-label="Sponsorship" className="flex flex-wrap gap-2">
-          {SPONSORSHIP.map((s) => (
-            <Link key={s.key} href={go({ sponsorship: s.key })} title={s.hint} aria-current={f.sponsorship === s.key ? "page" : undefined} className={chip(f.sponsorship === s.key)} scroll={false}>
-              {s.label}
-            </Link>
-          ))}
-        </nav>
-
-        <nav aria-label="Country" className="flex flex-wrap gap-2">
-          <Link href={go({ country: "" })} aria-current={!f.country ? "page" : undefined} className={chip(!f.country)} scroll={false}>
-            All countries
-          </Link>
-          {JOB_COUNTRIES.map((c) => (
-            <Link key={c} href={go({ country: c })} aria-current={f.country === c ? "page" : undefined} className={chip(f.country === c)} scroll={false}>
-              {countryName(c)} <span className={count(f.country === c)}>{formatNumber(data.countries[c] ?? 0)}</span>
-            </Link>
-          ))}
-        </nav>
-
-        <nav aria-label="Kind of company and role" className="flex flex-wrap gap-2">
-          <Link href={go({ tech: "" })} className={chip(!f.tech)} scroll={false}>
-            All tech
-          </Link>
-          {SEGMENTS.map((s) => (
-            <Link key={s.key} href={go({ tech: f.tech === s.key ? "" : s.key })} aria-pressed={f.tech === s.key} className={chip(f.tech === s.key)} scroll={false}>
-              {s.short}
-            </Link>
-          ))}
-          <Link href={go({ remote: !f.remote })} aria-pressed={f.remote} className={chip(f.remote)} scroll={false}>
-            Remote
-          </Link>
-          <Link href={go({ relocation: !f.relocation })} aria-pressed={f.relocation} className={chip(f.relocation)} scroll={false}>
-            Relocation support
-          </Link>
-        </nav>
+      <div className="mt-7 flex flex-wrap items-baseline justify-between gap-3">
+        <h1 className="font-serif text-[1.75rem] font-normal tracking-[-0.015em] sm:text-[2.15rem]">
+          <span className="font-mono text-[1.5rem] font-medium tracking-[-0.02em] sm:text-[1.75rem]">{formatNumber(data.total)}</span>{" "}
+          {data.total === 1 ? "role" : "roles"}
+          {f.country ? ` in ${countryInText(f.country)}` : ""}
+          {companyName && f.company && (
+            <>
+              {" "}at{" "}
+              <Link href={companyHref(f.company, companyName)} className="underline decoration-border-strong underline-offset-4 hover:text-accent">
+                {companyName}
+              </Link>
+            </>
+          )}
+        </h1>
+        <p className="text-[13px] text-muted">
+          Newest first
+          {f.company && (
+            <>
+              {" · "}
+              <Link href={go({ company: null })} className="font-semibold text-accent hover:underline" scroll={false}>
+                All companies
+              </Link>
+            </>
+          )}
+        </p>
       </div>
 
-      <section aria-labelledby="jobs-heading" className="mt-10">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 id="jobs-heading" className="text-sm text-muted">
-            <span className="tabular-nums text-fg">{formatNumber(data.total)}</span>{" "}
-            {data.total === 1 ? "role" : "roles"}
-            {f.country && ` in ${countryInText(f.country)}`}
-            {companyName && f.company && (
-              <>
-                {" "}at{" "}
-                <Link href={companyHref(f.company, companyName)} className="text-fg underline-offset-4 hover:underline">
-                  {companyName}
-                </Link>
-              </>
-            )}
-            , newest first
-          </h2>
-          {f.company && (
-            <Link href={go({ company: null })} className="text-sm font-medium text-accent underline-offset-4 hover:underline" scroll={false}>
-              All companies
-            </Link>
-          )}
-        </div>
+      <details className="group mt-4 rounded-xl border border-border bg-surface lg:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          Filters
+          <span className="text-xs font-normal text-muted">
+            {SPONSORSHIP.find((s) => s.key === f.sponsorship)?.label}
+            {f.tech ? ` · ${f.tech === "tech" ? "Tech" : segmentShort(f.tech)}` : ""}
+            {f.remote ? " · Remote" : ""}
+            {f.relocation ? " · Relocation" : ""}
+          </span>
+        </summary>
+        <div className="border-t border-border px-4 py-5">{rail}</div>
+      </details>
 
-        {data.items.length ? (
-          <JobList jobs={data.items} />
-        ) : (
-          <div className="rounded-2xl border border-dashed border-border px-6 py-14 text-center">
-            <p className="font-serif text-2xl text-fg">No roles match.</p>
-            <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
-              Try another country or a broader search
-              {f.sponsorship !== "any" ? ", or include every role." : "."}
-            </p>
-            {f.sponsorship !== "any" && (
-              <Link href={go({ sponsorship: "any" })} className="mt-5 inline-flex h-10 items-center rounded-full bg-fg px-5 text-sm font-medium text-bg hover:opacity-90">
-                Show all roles
-              </Link>
-            )}
+      <div className="mt-5 flex flex-wrap items-start gap-6">
+        <aside aria-label="Filters" className="hidden w-[240px] shrink-0 lg:block">
+          {rail}
+        </aside>
+
+        <section aria-label="Results" className="min-w-0 flex-[999_1_440px]">
+          {data.items.length ? (
+            <ol className="flex flex-col gap-2">
+              {data.items.map((j) => (
+                <li key={j.id}>
+                  <JobRow job={j} href={jobsHref({ ...f, job: j.id })} selected={selected?.id === j.id} />
+                  {f.job === j.id && (
+                    <div className="mt-2 rounded-xl border border-border bg-surface p-4 xl:hidden">
+                      <JobPreview job={j} compact />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-border-strong px-6 py-14 text-center">
+              <p className="font-serif text-2xl">No roles match.</p>
+              <p className="mx-auto mt-2 max-w-sm text-sm text-muted">Try another country or a broader search.</p>
+              {f.sponsorship !== "any" && (
+                <Link href={go({ sponsorship: "any" })} className="mt-5 inline-flex h-10 items-center rounded-full bg-fg px-5 text-sm font-semibold text-bg hover:opacity-90">
+                  Show all roles
+                </Link>
+              )}
+            </div>
+          )}
+
+          {data.pages > 1 && (
+            <nav aria-label="Pages" className="mt-5 flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted">
+              <span className="tabular-nums">
+                Showing {formatNumber(first)}–{formatNumber(first + data.items.length - 1)} of {formatNumber(data.total)}
+              </span>
+              <span className="flex gap-2">
+                {data.page > 1 && (
+                  <Link href={jobsHref({ ...f, job: null, page: data.page - 1 })} className="inline-flex h-9 items-center rounded-full border border-border-strong bg-surface px-4 font-semibold text-fg hover:border-fg/40">
+                    Previous
+                  </Link>
+                )}
+                {data.page < data.pages && (
+                  <Link href={jobsHref({ ...f, job: null, page: data.page + 1 })} className="inline-flex h-9 items-center rounded-full border border-border-strong bg-surface px-4 font-semibold text-fg hover:border-fg/40">
+                    Next page
+                  </Link>
+                )}
+              </span>
+            </nav>
+          )}
+        </section>
+
+        {selected && (
+          <div className="sticky top-[92px] hidden w-[440px] shrink-0 xl:block">
+            <JobPreview job={selected} />
           </div>
         )}
-
-        {data.pages > 1 && (
-          <nav aria-label="Pages" className="mt-6 flex items-center justify-between gap-4 text-sm">
-            {data.page > 1 ? (
-              <Link href={jobsHref({ ...f, page: data.page - 1 })} className={chip(false)}>← Newer</Link>
-            ) : <span />}
-            <span className="tabular-nums text-muted">
-              Page {formatNumber(data.page)} of {formatNumber(data.pages)}
-            </span>
-            {data.page < data.pages ? (
-              <Link href={jobsHref({ ...f, page: data.page + 1 })} className={chip(false)}>Older →</Link>
-            ) : <span />}
-          </nav>
-        )}
-
-        <p className="mt-8 max-w-2xl text-xs leading-relaxed text-muted">
-          Roles come from the public job boards companies publish on Greenhouse, Ashby and Lever, and link to the
-          posting on the company’s own page: apply there.
-        </p>
-      </section>
+      </div>
 
       {data.page === 1 && !f.company && !f.q && (
         <Suspense fallback={null}>
@@ -191,6 +171,147 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
         </Suspense>
       )}
     </>
+  );
+}
+
+function SearchBar({ f }: { f: JobFilters }) {
+  return (
+    <form action="/jobs" method="get" role="search" className="flex max-w-[720px] flex-wrap items-center gap-2 rounded-2xl border border-border-strong bg-surface p-1.5 sm:h-14 sm:flex-nowrap sm:rounded-full sm:pl-5">
+      <svg className="hidden shrink-0 text-muted sm:block" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <label className="min-w-0 flex-[999_1_200px]">
+        <span className="sr-only">Role or company</span>
+        <input name="q" defaultValue={f.q} placeholder="Role or company" className="h-11 w-full bg-transparent px-3 text-base text-fg outline-none placeholder:text-muted sm:px-1" />
+      </label>
+      <label className="flex-[1_1_150px] sm:flex-none sm:border-l sm:border-border sm:pl-3">
+        <span className="sr-only">Country</span>
+        <select name="country" defaultValue={f.country || "all"} className="h-11 w-full cursor-pointer bg-transparent px-3 text-sm font-medium text-fg outline-none sm:w-auto sm:px-1">
+          <option value="all">Anywhere</option>
+          {JOB_COUNTRIES.map((c) => (
+            <option key={c} value={c}>
+              {countryName(c)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {f.tech && <input type="hidden" name="tech" value={f.tech === "tech" ? "1" : f.tech} />}
+      {f.sponsorship !== "likely" && <input type="hidden" name="sponsor" value={f.sponsorship} />}
+      {f.remote && <input type="hidden" name="remote" value="1" />}
+      {f.relocation && <input type="hidden" name="relocation" value="1" />}
+      {f.company && <input type="hidden" name="company" value={f.company} />}
+      <button type="submit" className="h-11 flex-[1_0_auto] rounded-full bg-accent px-6 text-sm font-semibold text-accent-fg hover:opacity-90 sm:flex-none">
+        Search
+      </button>
+    </form>
+  );
+}
+
+const option = (on: boolean) =>
+  `flex gap-2.5 rounded-[10px] border px-3 py-2.5 transition-colors ${on ? "border-accent bg-surface" : "border-transparent hover:bg-surface/70"}`;
+
+function Radio({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-[1.5px] ${on ? "border-accent" : "border-border-strong"}`}>
+      {on && <span className="h-2 w-2 rounded-full bg-accent" />}
+    </span>
+  );
+}
+
+function Check({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border-[1.5px] ${on ? "border-accent bg-accent text-accent-fg" : "border-border-strong"}`}>
+      {on && (
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+      )}
+    </span>
+  );
+}
+
+/** Filters as links: each one is a shareable URL, and nothing needs JavaScript. */
+function Rail({ f, data, modeTotals, go }: {
+  f: JobFilters; data: JobsPage; modeTotals: Partial<Record<JobSponsorship, number>>; go: (c: Partial<JobFilters>) => string;
+}) {
+  return (
+    <div className="flex flex-col gap-7">
+      <nav aria-label="Sponsorship">
+        <h2 className="eyebrow text-muted">Sponsorship</h2>
+        <ul className="mt-2.5 flex flex-col gap-1">
+          {SPONSORSHIP.map((s) => {
+            const on = f.sponsorship === s.key;
+            return (
+              <li key={s.key}>
+                <Link href={go({ sponsorship: s.key })} scroll={false} aria-current={on ? "true" : undefined} className={option(on)}>
+                  <Radio on={on} />
+                  <span className="flex-1">
+                    <span className="flex justify-between gap-2 text-sm font-semibold">
+                      {s.label}
+                      <span className="font-mono text-xs font-normal text-muted">{formatNumber(modeTotals[s.key] ?? 0)}</span>
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-snug text-muted">{s.hint}</span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <nav aria-label="Country">
+        <h2 className="eyebrow text-muted">Country</h2>
+        <ul className="mt-2.5 flex flex-col gap-0.5">
+          {["", ...JOB_COUNTRIES].map((c) => {
+            const on = f.country === c;
+            const n = c ? data.countries[c] : null;
+            return (
+              <li key={c || "all"}>
+                <Link href={go({ country: c })} scroll={false} aria-current={on ? "true" : undefined} className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${on ? "font-semibold" : "hover:bg-surface/70"}`}>
+                  <Radio on={on} />
+                  <span className="flex-1">{c ? countryName(c) : "Anywhere"}</span>
+                  {n !== null && <span className="font-mono text-xs text-muted">{formatNumber(n ?? 0)}</span>}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <nav aria-label="Kind of company">
+        <h2 className="eyebrow text-muted">Kind of company</h2>
+        <ul className="mt-2.5 flex flex-col gap-0.5">
+          {SEGMENTS.map((s) => {
+            const on = f.tech === s.key;
+            return (
+              <li key={s.key}>
+                <Link href={go({ tech: on ? "" : s.key })} scroll={false} aria-pressed={on} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface/70">
+                  <Check on={on} />
+                  {s.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <nav aria-label="Work">
+        <h2 className="eyebrow text-muted">Work</h2>
+        <ul className="mt-2.5 flex flex-col gap-0.5">
+          <li>
+            <Link href={go({ remote: !f.remote })} scroll={false} aria-pressed={f.remote} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface/70">
+              <Check on={f.remote} />
+              Remote
+            </Link>
+          </li>
+          <li>
+            <Link href={go({ relocation: !f.relocation })} scroll={false} aria-pressed={f.relocation} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface/70">
+              <Check on={f.relocation} />
+              Relocation support
+            </Link>
+          </li>
+        </ul>
+      </nav>
+    </div>
   );
 }
 
@@ -203,24 +324,21 @@ async function Elsewhere({ country, tech }: { country: string; tech: JobFilters[
   const shown = sites.slice(0, ELSEWHERE_SHOWN);
   const rest = sites.slice(ELSEWHERE_SHOWN);
   return (
-    <section aria-labelledby="elsewhere-heading" className="mt-16">
-      <h2 id="elsewhere-heading" className="font-serif text-3xl tracking-tight text-fg sm:text-4xl">
+    <section aria-labelledby="elsewhere-heading" className="mt-16 border-t border-border pt-12">
+      <h2 id="elsewhere-heading" className="font-serif text-[1.75rem] font-normal tracking-[-0.015em] sm:text-[2.15rem]">
         Hiring on their own careers sites
       </h2>
       <p className="mt-2 max-w-2xl text-sm text-muted">
-        These companies can sponsor{country ? ` in ${countryInText(country)}` : ""}, but list roles only on their own
-        sites, which we don’t read. Biggest US sponsors first.
+        These employers can sponsor{country ? ` in ${countryInText(country)}` : ""} but don’t publish a job feed we can read. Biggest US sponsors first.
       </p>
-      <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((c) => (
           <CareersCard key={c.id} site={c} />
         ))}
       </ul>
       {rest.length > 0 && (
         <details className="group mt-3">
-          <summary className="cursor-pointer list-none text-sm font-medium text-accent [&::-webkit-details-marker]:hidden">
-            {rest.length} more
-          </summary>
+          <summary className="cursor-pointer list-none text-sm font-semibold text-accent [&::-webkit-details-marker]:hidden">{rest.length} more</summary>
           <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {rest.map((c) => (
               <CareersCard key={c.id} site={c} />
@@ -234,22 +352,17 @@ async function Elsewhere({ country, tech }: { country: string; tech: JobFilters[
 
 function CareersCard({ site: c }: { site: CareersSite }) {
   return (
-    <li className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3">
-      <div className="min-w-0">
-        <Link href={companyHref(c.id, c.name)} className="block truncate font-medium text-fg underline-offset-4 hover:underline">
+    <li className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3">
+      <Monogram name={c.name} size="sm" />
+      <div className="min-w-0 flex-1">
+        <Link href={companyHref(c.id, c.name)} className="block truncate font-semibold hover:text-accent">
           {c.name}
         </Link>
-        <p className="mt-0.5 text-xs text-muted">
-          {[segmentShort(c.segment), c.countries.map(countryShort).join(" · "),
-            c.us_hires ? `${formatNumber(c.us_hires)} US hires` : null].filter(Boolean).join(" · ")}
+        <p className="truncate font-mono text-[11px] text-muted">
+          {[c.countries.map(countryShort).join(" · "), c.us_hires ? `${formatNumber(c.us_hires)} US hires` : null].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <a
-        href={c.careers_url}
-        target="_blank"
-        rel="noopener"
-        className="shrink-0 text-sm font-medium text-accent underline-offset-4 hover:underline"
-      >
+      <a href={c.careers_url} target="_blank" rel="noopener" className="shrink-0 text-sm font-semibold text-accent hover:underline">
         Careers ↗<span className="sr-only"> at {c.name} (opens in a new tab)</span>
       </a>
     </li>
@@ -259,12 +372,16 @@ function CareersCard({ site: c }: { site: CareersSite }) {
 function BoardSkeleton() {
   return (
     <div aria-hidden="true">
-      <div className="h-12 max-w-2xl animate-pulse rounded-full bg-subtle" />
-      <div className="mt-4 h-10 w-96 max-w-full animate-pulse rounded-full bg-subtle" />
-      <div className="mt-10 space-y-px overflow-hidden rounded-2xl border border-border">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-28 animate-pulse bg-surface" />
-        ))}
+      <div className="h-14 max-w-[720px] animate-pulse rounded-full bg-subtle" />
+      <div className="mt-8 h-9 w-80 max-w-full animate-pulse rounded-lg bg-subtle" />
+      <div className="mt-6 flex gap-6">
+        <div className="hidden h-96 w-[240px] animate-pulse rounded-xl bg-subtle lg:block" />
+        <div className="flex-1 space-y-2">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-[104px] animate-pulse rounded-xl border border-border bg-surface" />
+          ))}
+        </div>
+        <div className="hidden h-[520px] w-[440px] animate-pulse rounded-2xl border border-border bg-surface xl:block" />
       </div>
     </div>
   );

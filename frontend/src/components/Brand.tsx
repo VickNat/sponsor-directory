@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 export const BRAND = "Landfall";
-export const TAGLINE = "Companies that can sponsor your work visa";
+export const TAGLINE = "Jobs at employers that can sponsor your visa";
 
 /** The Landfall mark: a sun arc rising over the horizon, with the shoreline below. */
 export function Mark({ className = "h-6 w-6" }: { className?: string }) {
@@ -24,7 +24,7 @@ export function BrandLink({ size = "md" }: { size?: "md" | "lg" }) {
       className="group inline-flex items-center gap-2 rounded-md text-fg outline-offset-4"
     >
       <Mark className={`${lg ? "h-8 w-8" : "h-7 w-7"} text-accent transition-transform group-hover:-translate-y-px`} />
-      <span className={`font-serif leading-none tracking-tight ${lg ? "text-[2rem]" : "text-[1.7rem]"}`}>{BRAND}</span>
+      <span className={`font-serif font-medium leading-none tracking-[-0.01em] ${lg ? "text-[1.9rem]" : "text-[1.6rem]"}`}>{BRAND}</span>
     </Link>
   );
 }

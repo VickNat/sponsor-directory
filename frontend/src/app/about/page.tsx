@@ -15,8 +15,8 @@ const COUNTRY_ORDER: Country[] = ["GB", "NL", "DK", "US"];
 export default function AboutPage() {
   return (
     <article className="mx-auto max-w-3xl px-4 pb-8 pt-14 sm:px-6 sm:pt-20">
-      <p className="text-xs font-medium uppercase tracking-[0.14em] text-accent">About</p>
-      <h1 className="mt-3 font-serif text-5xl leading-[1.05] tracking-tight text-fg sm:text-6xl">
+      <p className="eyebrow text-accent">About</p>
+      <h1 className="mt-3 font-serif text-[2.6rem] font-normal leading-[1.04] tracking-[-0.02em] text-fg sm:text-6xl">
         Find who can bring you over.
       </h1>
       <p className="mt-6 text-lg leading-relaxed text-muted">
@@ -89,7 +89,7 @@ export default function AboutPage() {
           const routes = Object.entries(ROUTES).filter(([, r]) => r.country === country);
           return (
             <div key={country} className="pt-2">
-              <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-muted">{countryName(country)}</h3>
+              <h3 className="eyebrow text-muted">{countryName(country)}</h3>
               <dl className="mt-3 divide-y divide-border rounded-xl border border-border bg-surface">
                 {routes.map(([name, r]) => (
                   <div key={name} className="grid gap-1 px-5 py-3.5 sm:grid-cols-[minmax(0,15rem)_1fr] sm:gap-6">

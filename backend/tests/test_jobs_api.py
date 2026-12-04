@@ -117,3 +117,8 @@ def test_careers_elsewhere_lists_sponsors_without_a_board(client, session_factor
     assert google["careers_url"].startswith("https://") and google["countries"] == ["GB"]
     assert "Google" not in [c["name"] for c in client.get("/jobs/elsewhere", params={"country": "NL"}).json()]
     assert [c["name"] for c in client.get("/jobs/elsewhere", params={"segment": "fintech"}).json()] == ["Revolut"]
+
+
+def test_companies_sorted_by_open_roles(client):
+    items = client.get("/companies", params={"scope": "notable", "sort": "roles", "page_size": 3}).json()["items"]
+    assert [(i["name"], i["open_roles"]) for i in items] == [("Stripe", 3), ("Monzo", 2), ("SpaceX", 1)]

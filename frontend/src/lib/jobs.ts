@@ -6,35 +6,42 @@ const SPONSORSHIP: JobSponsorship[] = ["likely", "offered", "any"];
 
 type SP = Record<string, string | string[] | undefined>;
 
-export function parseJobFilters(sp: SP): JobFilters {
+/** Filters from the query string. A missing `country` falls back to the visitor's "Working in"
+ * preference (`pref`); `country=all` means every country, whatever the preference. */
+export function parseJobFilters(sp: SP, pref = ""): JobFilters {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
-  const country = one(sp.country).toUpperCase();
+  const raw = one(sp.country).toUpperCase();
+  const country = raw === "ALL" ? "" : JOB_COUNTRIES.includes(raw) ? raw : pref;
   const sponsorship = one(sp.sponsor) as JobSponsorship;
   const company = Number(one(sp.company));
+  const job = Number(one(sp.job));
   const page = Number(one(sp.page));
   return {
     q: one(sp.q).trim().slice(0, 100),
-    country: JOB_COUNTRIES.includes(country) ? country : "",
+    country,
     tech: parseTech(one(sp.tech)),
     sponsorship: SPONSORSHIP.includes(sponsorship) ? sponsorship : "likely",
     remote: one(sp.remote) === "1",
     relocation: one(sp.relocation) === "1",
     company: Number.isInteger(company) && company > 0 ? company : null,
+    job: Number.isInteger(job) && job > 0 ? job : null,
     page: Number.isInteger(page) && page > 0 ? page : 1,
   };
 }
 
-/** "/jobs?..." for the given filters, omitting defaults so URLs stay short and shareable. */
+/** "/jobs?..." for the given filters. Country: a code, "" = every country (written as
+ * country=all), or left out = follow the visitor's preference. */
 export function jobsHref(f: Partial<JobFilters>): string {
   const p = new URLSearchParams();
   if (f.q) p.set("q", f.q);
-  if (f.country) p.set("country", f.country);
+  if (f.country !== undefined) p.set("country", f.country || "all");
   if (f.tech) p.set("tech", f.tech === "tech" ? "1" : f.tech);
   if (f.sponsorship && f.sponsorship !== "likely") p.set("sponsor", f.sponsorship);
   if (f.remote) p.set("remote", "1");
   if (f.relocation) p.set("relocation", "1");
   if (f.company) p.set("company", String(f.company));
   if (f.page && f.page > 1) p.set("page", String(f.page));
+  if (f.job) p.set("job", String(f.job));
   const s = p.toString();
   return s ? `/jobs?${s}` : "/jobs";
 }

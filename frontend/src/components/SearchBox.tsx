@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { Suggestion } from "@/app/api/suggest/route";
 import { rememberList } from "@/components/BackLink";
 import type { Filters } from "@/lib/api";
-import { byCountryOrder, countryShort, filtersToQuery } from "@/lib/format";
+import { byCountryOrder, countryShort, directoryHref } from "@/lib/format";
 import { companyHref } from "@/lib/slug";
 
 /**
@@ -58,7 +58,7 @@ export function SearchBox({ filters }: { filters: Filters }) {
   function search(q: string) {
     setOpen(false);
     inputRef.current?.blur();
-    startTransition(() => router.replace("/" + filtersToQuery({ ...filters, q, page: 1 }), { scroll: false }));
+    startTransition(() => router.replace(directoryHref({ ...filters, q, page: 1 }), { scroll: false }));
   }
 
   function openCompany(id: number, name: string) {

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useTransition } from "react";
 
 import type { Filters, Sectors, Sort, Stats, TechFilter } from "@/lib/api";
-import { COUNTRIES, countryName, filtersToQuery, formatNumber, MIN_US_OPTIONS, SEGMENTS, segmentLabel } from "@/lib/format";
+import { COUNTRIES, countryName, directoryHref, formatNumber, MIN_US_OPTIONS, SEGMENTS, segmentLabel } from "@/lib/format";
 import { routeInfo } from "@/lib/routes";
 
 /** URL-driven filters: every change replaces the query string (shareable, back-button friendly). */
@@ -13,7 +13,7 @@ function useFilterNav(filters: Filters) {
   const [pending, startTransition] = useTransition();
   const go = (next: Partial<Filters>) =>
     startTransition(() =>
-      router.replace("/" + filtersToQuery({ ...filters, ...next, page: next.page ?? 1 }), { scroll: false }),
+      router.replace(directoryHref({ ...filters, ...next, page: next.page ?? 1 }), { scroll: false }),
     );
   return { go, pending };
 }
@@ -98,6 +98,7 @@ const SORT_LABELS: Record<Sort, string> = {
   relevance: "Best match",
   name: "Name A–Z",
   us_approvals: "Most US hires",
+  roles: "Most open roles",
 };
 
 type ToolbarProps = {

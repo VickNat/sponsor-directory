@@ -11,8 +11,8 @@ export default function Error({ error, retry }: { error: unknown; retry: () => v
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-24 text-center sm:px-6 sm:py-32">
-      <p className="text-xs font-medium uppercase tracking-[0.16em] text-danger">Something went wrong</p>
-      <h1 className="mt-4 font-serif text-5xl leading-[1.05] tracking-tight text-fg sm:text-6xl">
+      <p className="eyebrow text-danger">Something went wrong</p>
+      <h1 className="mt-3 font-serif text-[2.6rem] font-normal leading-[1.04] tracking-[-0.02em] text-fg sm:text-6xl">
         This page didn’t load.
       </h1>
       <p className="mx-auto mt-5 max-w-md leading-relaxed text-muted">

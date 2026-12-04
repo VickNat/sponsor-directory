@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
+import { Monogram } from "@/components/Monogram";
 import { CountryBadges, ListBadges } from "@/components/Badges";
 import { ErrorPanel } from "@/components/Results";
 import { RouteChip } from "@/components/RouteInfo";
@@ -48,8 +49,8 @@ export default function NewSponsorsPage({ searchParams }: { searchParams: Search
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6">
       <section className="pb-10 pt-14 sm:pt-20">
-        <p className="text-xs font-medium uppercase tracking-[0.16em] text-accent">New sponsors</p>
-        <h1 className="mt-4 max-w-3xl font-serif text-[2.9rem] leading-[1.02] tracking-tight text-fg sm:text-7xl">
+        <p className="eyebrow text-accent">New sponsors</p>
+        <h1 className="mt-3 max-w-3xl font-serif text-[2.6rem] font-normal leading-[1.04] tracking-[-0.02em] text-fg sm:text-6xl">
           Newly able to sponsor.
         </h1>
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">
@@ -185,6 +186,7 @@ function NotableCard({ s }: { s: NewSponsor }) {
   return (
     <li className="group relative flex flex-col rounded-2xl border border-border bg-surface p-6 transition-colors hover:border-fg/30">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <Monogram name={s.name} />
         <Link
           href={companyHref(s.id, s.name)}
           className="font-serif text-2xl leading-tight text-fg outline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:text-accent"

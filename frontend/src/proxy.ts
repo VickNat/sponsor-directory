@@ -9,7 +9,17 @@ const API_URL = (process.env.API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, 
  * /companies/123-name, so search engines move their ranking over. This runs only for bare ids;
  * if the lookup fails, the page renders anyway (it accepts bare ids too).
  */
+// The company directory lived at "/" until the jobs-first redesign; its filters are these params.
+const DIRECTORY_PARAMS = ["q", "all", "country", "route", "tech", "sector", "sp500", "min_us", "sort", "page"];
+
 export async function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === "/") {
+    // Old directory links (/?tech=1&country=GB) move to /companies, permanently.
+    if (!DIRECTORY_PARAMS.some((p) => request.nextUrl.searchParams.has(p))) return NextResponse.next();
+    const url = request.nextUrl.clone();
+    url.pathname = "/companies";
+    return NextResponse.redirect(url, 308);
+  }
   const id = request.nextUrl.pathname.split("/")[2];
   try {
     const res = await fetch(`${API_URL}/companies/${id}`);
@@ -24,5 +34,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: "/companies/:id(\\d{1,10})",
+  matcher: ["/", "/companies/:id(\\d{1,10})"],
 };

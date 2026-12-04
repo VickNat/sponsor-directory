@@ -204,9 +204,10 @@ def list_query(
                           "list). all: every employer on a register."),
     ] = "all",
     sort: Annotated[
-        Literal["relevance", "name", "us_approvals"],
+        Literal["relevance", "name", "us_approvals", "roles"],
         Query(description="relevance: names starting with q first, then curated-list companies, "
-                          "then name. us_approvals: most US new-employment approvals first."),
+                          "then name. us_approvals: most US new-employment approvals first. "
+                          "roles: most open roles that don't rule out sponsorship first."),
     ] = "relevance",
 ) -> ListQuery:
     countries = [cc for c in country or [] if (cc := parse_country(c)) is not None]
@@ -269,6 +270,13 @@ def _filtered(session: Session, f: ListQuery) -> tuple[Select, list[ColumnElemen
         )
         stmt = stmt.outerjoin(us, us.c.company_id == CanonicalCompany.id)
         order = [func.coalesce(us.c.approvals_new, -1).desc(), *by_name]
+    elif f.sort == "roles":
+        # Roles whose posting doesn't rule sponsorship out (SpaceX's US-persons-only roles don't count).
+        roles = (select(Job.company_id, func.count().label("n"))
+                 .where(or_(Job.sponsorship.is_(None), Job.sponsorship != "not_offered"))
+                 .group_by(Job.company_id).subquery())
+        stmt = stmt.outerjoin(roles, roles.c.company_id == CanonicalCompany.id)
+        order = [func.coalesce(roles.c.n, 0).desc(), *by_name]
     elif f.sort == "name":
         order = by_name
     else:

@@ -81,6 +81,11 @@ LEVER = [
 ]
 
 
+def test_department_cost_centre_codes_are_dropped():
+    gh = {"jobs": [dict(GREENHOUSE["jobs"][0], departments=[{"name": "2316 Marketing - Partner"}])]}
+    assert ats.parse_greenhouse(gh)[0].department == "Marketing - Partner"
+
+
 def test_parse_greenhouse():
     p = {x.external_id: x for x in ats.parse_greenhouse(GREENHOUSE)}
     assert (p["1"].title, p["1"].countries, p["1"].department) == ("Backend Engineer", {"GB"}, "Engineering")

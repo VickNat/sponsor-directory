@@ -5,8 +5,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { BackLink } from "@/components/BackLink";
-import { JobList } from "@/components/JobList";
-import { CountryBadges, ListBadges } from "@/components/Badges";
+import { SignalPill } from "@/components/JobBoard";
+import { Monogram } from "@/components/Monogram";
 import { ErrorPanel } from "@/components/Results";
 import { RouteChip, RouteGlossary } from "@/components/RouteInfo";
 import { USChart } from "@/components/USChart";
@@ -15,16 +15,18 @@ import {
   byCountryOrder,
   countryInText,
   countryName,
+  countryShort,
   formatDate,
   formatNumber,
   REGISTRATION_LABEL,
   SOURCE_NAMES,
+  segmentShort,
   sourceLabel,
 } from "@/lib/format";
-import { jobsHref, parseJobFilters } from "@/lib/jobs";
+import { JOB_COUNTRIES, jobsHref, parseJobFilters, postedAgo } from "@/lib/jobs";
 import { companyHref, parseCompanySlug } from "@/lib/slug";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 type US = NonNullable<CompanyDetail["us"]>;
 
 const MAX_FILING_NAMES = 4;
@@ -78,14 +80,14 @@ function JsonLd({ c }: { c: CompanyDetail }) {
 }
 
 // The back link is a static shell; the company streams in once its id is known.
-export default function CompanyPage({ params }: Props) {
+export default function CompanyPage({ params, searchParams }: Props) {
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-10">
+    <div className="mx-auto max-w-[1200px] px-4 pt-7 sm:px-6">
       <BackLink />
-      <div className="mt-8">
+      <div className="mt-7">
         <Suspense fallback={<CompanySkeleton />}>
-          {params.then(({ id }) => (
-            <Company id={id} />
+          {Promise.all([params, searchParams]).then(([{ id }, sp]) => (
+            <Company id={id} rolesCountry={typeof sp.roles === "string" ? sp.roles.toUpperCase() : ""} />
           ))}
         </Suspense>
       </div>
@@ -94,7 +96,10 @@ export default function CompanyPage({ params }: Props) {
   );
 }
 
-async function Company({ id }: { id: string }) {
+const action =
+  "inline-flex h-[46px] items-center gap-1.5 rounded-[10px] border border-border-strong bg-surface px-4 font-semibold text-fg hover:border-fg/40";
+
+async function Company({ id, rolesCountry }: { id: string; rolesCountry: string }) {
   // Marks the request-time rendering as intentional, so generateMetadata's (uncached) fetch can
   // stream with the page instead of blocking it. Inside <Suspense>: the shell stays static.
   await connection();
@@ -109,109 +114,100 @@ async function Company({ id }: { id: string }) {
   }
 
   const current = c.countries.filter((p) => p.can_sponsor);
-  const sponsorsIn = [...new Set(current.map((p) => p.country))];
-  const routes = new Set(current.flatMap((p) => (p.source === "us_uscis" ? ["H-1B"] : p.routes)));
-  const hq = c.hq_country
-    ? `Headquartered in ${countryName(c.hq_country)}${c.hq_region && c.hq_country === "US" ? ` (${c.hq_region})` : ""}`
-    : null;
-  const facts = [hq, c.sector, c.ticker && `Ticker ${c.ticker}`].filter(Boolean);
-  const cards = [...c.countries].sort(
+  const sponsorsIn = [...new Set(current.map((p) => p.country))].sort(byCountryOrder);
+  const rows = [...c.countries].sort(
     (a, b) => Number(b.can_sponsor) - Number(a.can_sponsor) || byCountryOrder(a.country, b.country),
   );
+  const segment = segmentShort(c.segment);
+  const meta = [
+    c.sector,
+    c.hq_country && `Headquartered in ${countryInText(c.hq_country)}${c.hq_region && c.hq_country === "US" ? ` (${c.hq_region})` : ""}`,
+    c.ticker && `Ticker ${c.ticker}`,
+  ].filter(Boolean);
+  const rolesHref = jobsHref({ company: c.id, sponsorship: "any", country: "" });
 
   return (
     <article>
       <JsonLd c={c} />
-      <header>
-        <ListBadges lists={c.lists} segment={c.segment} />
-        <h1 className="mt-3 break-words font-serif text-5xl leading-[1.02] tracking-tight text-fg sm:text-7xl">{c.name}</h1>
-        {facts.length > 0 && <p className="mt-4 text-muted">{facts.join(" · ")}</p>}
-        {c.aliases.length > 0 && <p className="mt-1 text-sm text-muted">Also known as {c.aliases.join(", ")}</p>}
-        {(c.careers_url || c.website) && (
-          <p className="mt-6 flex flex-wrap gap-3">
-            {c.careers_url && (
-              <a href={c.careers_url} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full bg-fg px-5 text-sm font-medium text-bg hover:opacity-90">
-                Careers page <span aria-hidden="true">↗</span>
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            )}
-            {c.website && (
-              <a href={c.website} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-5 text-sm font-medium text-fg hover:border-fg/40">
-                Website <span aria-hidden="true">↗</span>
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            )}
-          </p>
-        )}
+      <header className="flex flex-wrap items-end justify-between gap-7">
+        <div className="flex min-w-0 items-center gap-5">
+          <Monogram name={c.name} size="lg" />
+          <div className="min-w-0">
+            <h1 className="break-words font-serif text-[2.75rem] font-normal leading-none tracking-[-0.025em] sm:text-[4rem]">{c.name}</h1>
+            <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+              {segment && <span className="rounded-full bg-accent-soft px-2.5 py-px font-semibold text-accent">{segment}</span>}
+              {c.lists.includes("sp500") && <span className="rounded-full bg-subtle px-2.5 py-px font-semibold text-fg-soft">S&amp;P 500</span>}
+              {meta.map((m, i) => (
+                <span key={i}>
+                  {i > 0 && <span aria-hidden="true" className="mr-2">·</span>}
+                  {m}
+                </span>
+              ))}
+            </p>
+            {c.aliases.length > 0 && <p className="mt-1 text-[13px] text-muted">Also known as {c.aliases.join(", ")}</p>}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          {c.open_roles > 0 && (
+            <Link href={rolesHref} className="inline-flex h-[46px] items-center rounded-[10px] bg-accent px-5 font-semibold text-accent-fg hover:opacity-90">
+              See {formatNumber(c.open_roles)} open {c.open_roles === 1 ? "role" : "roles"}
+            </Link>
+          )}
+          {c.careers_url && (
+            <a href={c.careers_url} target="_blank" rel="noopener noreferrer" className={action}>
+              Careers site <ArrowOut />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
+          {c.website && (
+            <a href={c.website} target="_blank" rel="noopener noreferrer" className={action}>
+              Website <ArrowOut />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
+        </div>
       </header>
 
-      <KeyFacts sponsorsIn={sponsorsIn} routes={routes.size} entries={c.records_total} us={c.us} />
-
-      {c.open_roles > 0 && (
-        <Suspense fallback={<div className="mt-14 h-64 animate-pulse rounded-2xl border border-border bg-surface" aria-hidden="true" />}>
-          <OpenRoles id={c.id} name={c.name} total={c.open_roles} />
-        </Suspense>
-      )}
+      <KeyFacts c={c} sponsorsIn={sponsorsIn} />
 
       {c.status === "inactive" && (
-        <p className="mt-6 rounded-2xl border border-dashed border-border px-5 py-4 text-sm leading-relaxed text-muted">
+        <p className="mt-6 rounded-xl border border-dashed border-border-strong px-5 py-4 text-sm leading-relaxed text-muted">
           {c.countries.length
             ? "No current sponsorship: its register entries have been removed and it has no US H-1B approvals in the years we track."
             : "We have no sponsorship data for this company: it isn’t on the UK, Dutch or Danish sponsor registers and has no US H-1B approvals in the years we track (FY2019 onwards)."}
         </p>
       )}
 
-      {cards.length > 0 && (
-        <Section id="where" title="Where it can sponsor">
-          <div className="grid gap-4 md:grid-cols-2">
-            {cards.map((p) =>
-              p.source === "us_uscis" && c.us ? (
-                <USCard key={p.source + p.country} presence={p} us={c.us} />
-              ) : (
-                <RegisterCard key={p.source + p.country} presence={p} />
-              ),
-            )}
+      {rows.length > 0 && (
+        <Section id="where" title={`Where ${c.name} can sponsor`}>
+          <div className="overflow-x-auto rounded-[14px] border border-border bg-surface">
+            <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="eyebrow text-muted">
+                  {["Country", "Status", "Routes", "Details", "Source"].map((h) => (
+                    <th key={h} scope="col" className="border-b border-border px-5 py-3.5 font-normal">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((p) => (
+                  <WhereRow key={p.source + p.country} presence={p} us={p.source === "us_uscis" ? c.us : null} />
+                ))}
+              </tbody>
+            </table>
           </div>
         </Section>
       )}
 
-      {c.us && c.us.years.length > 0 && (
-        <Section id="us" title="US H-1B new hires by year">
-          <div className="rounded-2xl border border-border bg-surface p-5 sm:p-7">
-            <p className="max-w-2xl text-sm leading-relaxed text-muted">
-              USCIS approvals of new-employment H-1B petitions, summed over the names {c.name} files under. US fiscal
-              years run October to September. Approvals are not job openings.
-            </p>
-            <USChart years={c.us.years} />
-            <details className="group mt-6 border-t border-border pt-4">
-              <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium text-accent [&::-webkit-details-marker]:hidden">
-                <Chevron /> Show the numbers
-              </summary>
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[26rem] border-collapse text-left text-sm">
-                  <thead className="text-xs uppercase tracking-[0.1em] text-muted">
-                    <tr className="border-b border-border">
-                      <th scope="col" className="py-2 pr-4 font-medium">Fiscal year</th>
-                      <th scope="col" className="py-2 pr-4 text-right font-medium">New hires</th>
-                      <th scope="col" className="py-2 pr-4 text-right font-medium">All approvals</th>
-                      <th scope="col" className="py-2 text-right font-medium">Denials</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border tabular-nums">
-                    {c.us.years.map((y) => (
-                      <tr key={y.year}>
-                        <th scope="row" className="py-2 pr-4 font-normal text-fg">FY{y.year}</th>
-                        <td className="py-2 pr-4 text-right font-medium text-fg">{formatNumber(y.approvals_new)}</td>
-                        <td className="py-2 pr-4 text-right text-muted">{formatNumber(y.approvals_total)}</td>
-                        <td className="py-2 text-right text-muted">{formatNumber(y.denials_total)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          </div>
-        </Section>
+      {((c.us && c.us.years.length > 0) || c.open_roles > 0) && (
+        <div className="mt-14 flex flex-wrap items-start gap-6 sm:mt-16">
+          {c.us && c.us.years.length > 0 && <USHires name={c.name} us={c.us} />}
+          {c.open_roles > 0 && (
+            <Suspense fallback={<div className="h-80 min-w-0 flex-[999_1_520px] animate-pulse rounded-[14px] bg-subtle" aria-hidden="true" />}>
+              <OpenRoles c={c} country={rolesCountry} rolesHref={rolesHref} />
+            </Suspense>
+          )}
+        </div>
       )}
 
       {c.records_total > 0 && <Records records={c.records} total={c.records_total} />}
@@ -219,34 +215,18 @@ async function Company({ id }: { id: string }) {
   );
 }
 
-const ROLES_SHOWN = 6;
-
-/** A few of the company's open roles from its own job board, newest first, and a link to the rest. */
-async function OpenRoles({ id, name, total }: { id: number; name: string; total: number }) {
-  const filters = { ...parseJobFilters({}), company: id, sponsorship: "any" as const };
-  const data = await api.jobs(filters, ROLES_SHOWN).catch(() => null);
-  if (!data?.items.length) return null;
+function ArrowOut() {
   return (
-    <Section id="roles" title="Open roles">
-      <p className="-mt-2 mb-5 max-w-2xl text-sm text-muted">
-        From {name}’s own job board, checked daily. Each role says what its posting says about visa sponsorship.
-      </p>
-      <JobList jobs={data.items} showCompany={false} />
-      {total > data.items.length && (
-        <p className="mt-4">
-          <Link href={jobsHref(filters)} className="text-sm font-medium text-accent underline-offset-4 hover:underline">
-            See all {formatNumber(total)} roles →
-          </Link>
-        </p>
-      )}
-    </Section>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+      <path d="M7 17 17 7M8 7h9v9" />
+    </svg>
   );
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
     <section aria-labelledby={`${id}-heading`} className="mt-14 sm:mt-16">
-      <h2 id={`${id}-heading`} className="mb-5 font-serif text-3xl tracking-tight text-fg sm:text-4xl">
+      <h2 id={`${id}-heading`} className="mb-5 font-serif text-[1.9rem] font-normal tracking-[-0.015em] sm:text-[2.15rem]">
         {title}
       </h2>
       {children}
@@ -254,173 +234,193 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** Four facts at a glance: where, how many US hires (and the change), routes, register entries. */
-function KeyFacts({ sponsorsIn, routes, entries, us }: { sponsorsIn: string[]; routes: number; entries: number; us: US | null }) {
-  const latest = us?.latest ?? null;
-  const prev = latest ? us?.years.find((y) => y.year === latest.year - 1) : undefined;
+/** Four facts at a glance: where, US hires (and the change), routes, open roles. */
+function KeyFacts({ c, sponsorsIn }: { c: CompanyDetail; sponsorsIn: string[] }) {
+  const latest = c.us?.latest ?? null;
+  const prev = latest ? c.us?.years.find((y) => y.year === latest.year - 1) : undefined;
   const delta = latest && prev ? latest.approvals_new - prev.approvals_new : null;
+  const routes = new Set(c.countries.filter((p) => p.can_sponsor).flatMap((p) => (p.source === "us_uscis" ? ["H-1B"] : p.routes)));
+  const facts = [
+    { label: "Can sponsor in", value: sponsorsIn.length ? sponsorsIn.map(countryShort).join(" · ") : "Nowhere now", note: sponsorsIn.length ? sponsorsIn.map(countryName).join(", ") : "No current licence" },
+    { label: latest ? `US hires FY${String(latest.year).slice(2)}` : "US hires", value: latest ? formatNumber(latest.approvals_new) : "–",
+      note: delta === null || !prev ? (latest ? "New H-1B employment" : "No H-1B approvals") : delta === 0 ? `Same as FY${String(prev.year).slice(2)}` : `${delta > 0 ? "Up" : "Down"} ${formatNumber(Math.abs(delta))} on FY${String(prev.year).slice(2)}` },
+    { label: "Visa routes now", value: formatNumber(routes.size), note: [...routes].slice(0, 2).join(", ") + (routes.size > 2 ? "…" : "") || "None current" },
+    { label: "Open roles", value: formatNumber(c.open_roles), note: c.open_roles ? "On its own job board" : c.careers_url ? "See its careers site" : "No job feed we read" },
+  ];
   return (
-    <dl className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border lg:grid-cols-4">
-      <Fact label="Sponsors in">
-        {sponsorsIn.length ? <CountryBadges countries={sponsorsIn} size="md" /> : <span className="text-base text-muted">Not currently</span>}
-      </Fact>
-      <Fact label={latest ? `US hires FY${String(latest.year).slice(2)}` : "US hires"}>
-        {latest ? (
-          <>
-            <span className="text-3xl font-semibold tabular-nums tracking-tight">{formatNumber(latest.approvals_new)}</span>
-            {delta !== null && delta !== 0 && prev && (
-              <span className="mt-1 block text-sm font-normal text-muted">
-                <span aria-hidden="true">{delta > 0 ? "↑" : "↓"}</span>
-                <span className="sr-only">{delta > 0 ? "up" : "down"}</span> {formatNumber(Math.abs(delta))} vs FY
-                {String(prev.year).slice(2)}
-              </span>
-            )}
-          </>
-        ) : (
-          <span className="text-base text-muted">No H-1B approvals</span>
-        )}
-      </Fact>
-      <Fact label="Visa routes now">
-        <span className="text-3xl font-semibold tabular-nums tracking-tight">{formatNumber(routes)}</span>
-      </Fact>
-      <Fact label="Register entries">
-        <span className="text-3xl font-semibold tabular-nums tracking-tight">{formatNumber(entries)}</span>
-      </Fact>
+    <dl className="mt-9 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border lg:grid-cols-4">
+      {facts.map((f) => (
+        <div key={f.label} className="bg-surface px-5 py-5">
+          <dt className="eyebrow text-muted">{f.label}</dt>
+          <dd className="mt-2.5 font-mono text-[1.6rem] font-medium leading-tight tracking-[-0.02em] text-fg sm:text-[1.75rem]">{f.value}</dd>
+          <dd className="mt-0.5 truncate text-[13px] text-muted">{f.note}</dd>
+        </div>
+      ))}
     </dl>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="bg-surface px-5 py-5">
-      <dt className="text-xs font-medium uppercase tracking-[0.12em] text-muted">{label}</dt>
-      <dd className="mt-3 text-fg">{children}</dd>
-    </div>
   );
 }
 
 function StatusPill({ on }: { on: boolean }) {
   return on ? (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-positive/10 px-2.5 py-1 text-xs font-medium text-positive">
-      <span className="h-1.5 w-1.5 rounded-full bg-positive" aria-hidden="true" />
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
+      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
       Can sponsor
     </span>
   ) : (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-subtle px-2.5 py-1 text-xs font-medium text-muted">
-      <span className="h-1.5 w-1.5 rounded-full bg-muted" aria-hidden="true" />
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-subtle px-2.5 py-0.5 text-xs font-semibold text-muted">
+      <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
       Not current
     </span>
   );
 }
 
-function Card({ presence: p, linkText, children }: { presence: CountryPresence; linkText: string; children: React.ReactNode }) {
-  return (
-    <article className="flex flex-col rounded-2xl border border-border bg-surface p-6">
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="font-serif text-2xl leading-tight text-fg">{countryName(p.country)}</h3>
-          <p className="mt-0.5 text-xs text-muted">
-            {SOURCE_NAMES[p.source] ?? (p.source_url ? sourceLabel(p.source_url) : p.source)}
-          </p>
-        </div>
-        <StatusPill on={p.can_sponsor} />
-      </header>
-      <div className="mt-5 flex-1">{children}</div>
-      <p className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4 text-xs text-muted">
-        <span>Last checked {formatDate(p.last_updated)}</span>
-        {p.source_url && <ExternalLink href={p.source_url}>{linkText}</ExternalLink>}
-      </p>
-    </article>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid gap-1.5 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-4">
-      <dt className="text-muted">{label}</dt>
-      <dd className="min-w-0 text-fg">{children}</dd>
-    </div>
-  );
-}
-
-function RegisterCard({ presence: p }: { presence: CountryPresence }) {
+/** One row of "Where it can sponsor": a register entry or the US H-1B record. */
+function WhereRow({ presence: p, us }: { presence: CountryPresence; us: US | null }) {
+  const cell = "border-b border-border px-5 py-4 align-top";
   const idLabel = REGISTRATION_LABEL[p.country];
+  let routes: React.ReactNode;
+  let details: string[];
+  if (p.source === "us_uscis" && us) {
+    routes = <RouteChip route="H-1B" />;
+    const latest = us.latest;
+    details = [
+      latest ? `${formatNumber(latest.approvals_new)} new hires approved in FY${latest.year}` : "No recent approvals",
+      us.petitioners.length ? `Files as ${us.petitioners.slice(0, MAX_FILING_NAMES).map((n) => n.name).join(", ")}${us.petitioners.length > MAX_FILING_NAMES ? ` +${us.petitioners.length - MAX_FILING_NAMES}` : ""}` : "",
+    ];
+  } else {
+    routes = p.routes.length ? (
+      <span className="flex flex-wrap gap-1.5">
+        {p.routes.map((r) => (
+          <RouteChip key={r} route={r} />
+        ))}
+      </span>
+    ) : (
+      <span className="text-muted">–</span>
+    );
+    details = [
+      p.ratings.length ? `Rating ${p.ratings.join(", ")}` : "",
+      p.locations.length ? p.locations.slice(0, 3).join(", ") + (p.locations.length > 3 ? ` +${p.locations.length - 3}` : "") : "",
+      idLabel && p.registration_ids.length ? `${idLabel} ${p.registration_ids.join(", ")}` : "",
+      p.records !== null && p.records > 1 ? `${formatNumber(p.records)} entries` : "",
+    ];
+  }
   return (
-    <Card presence={p} linkText="Official register">
-      <dl className="space-y-4 text-sm">
-        {p.routes.length > 0 && (
-          <Row label={p.can_sponsor ? "Visa routes" : "Routes it had"}>
-            <div className="flex flex-wrap gap-1.5">
-              {p.routes.map((r) => (
-                <RouteChip key={r} route={r} size="md" />
-              ))}
-            </div>
-          </Row>
+    <tr>
+      <th scope="row" className={`${cell} whitespace-nowrap font-semibold`}>
+        <span className="mr-2.5 rounded-[5px] border border-fg/70 px-1.5 py-px font-mono text-xs font-medium">{p.country}</span>
+        {countryName(p.country)}
+      </th>
+      <td className={`${cell} whitespace-nowrap`}><StatusPill on={p.can_sponsor} /></td>
+      <td className={cell}>{routes}</td>
+      <td className={`${cell} text-fg-soft`}>{details.filter(Boolean).join(" · ") || "–"}</td>
+      <td className={`${cell} whitespace-nowrap`}>
+        {p.source_url ? (
+          <ExternalLink href={p.source_url}>{SOURCE_NAMES[p.source] ? SHORT_SOURCE[p.source] ?? sourceLabel(p.source_url) : sourceLabel(p.source_url)}</ExternalLink>
+        ) : (
+          <span>{SHORT_SOURCE[p.source] ?? p.source}</span>
         )}
-        {p.ratings.length > 0 && <Row label="Rating">{p.ratings.join(", ")}</Row>}
-        {p.locations.length > 0 && <Row label="Locations">{p.locations.join(", ")}</Row>}
-        {idLabel && p.registration_ids.length > 0 && (
-          <Row label={`${idLabel} number`}>
-            <span className="tabular-nums">{p.registration_ids.join(", ")}</span>
-          </Row>
-        )}
-        {p.records !== null && p.records > 1 && (
-          <Row label="Entries">
-            <span className="tabular-nums">{formatNumber(p.records)}</span>
-            {p.active_records !== p.records && (
-              <span className="text-muted"> ({formatNumber(p.active_records ?? 0)} current)</span>
-            )}
-          </Row>
-        )}
-      </dl>
-    </Card>
+        <span className="block text-xs text-muted">{p.last_updated ? `Checked ${formatDate(p.last_updated)}` : ""}</span>
+      </td>
+    </tr>
   );
 }
 
-function USCard({ presence: p, us }: { presence: CountryPresence; us: US }) {
-  const latest = us.latest;
-  const shown = us.petitioners.slice(0, MAX_FILING_NAMES);
-  const rest = us.petitioners.slice(MAX_FILING_NAMES);
+const SHORT_SOURCE: Record<string, string> = {
+  uk_register: "Home Office register",
+  nl_ind: "IND public register",
+  dk_siri: "SIRI Fast-track list",
+  us_uscis: "USCIS data hub",
+};
+
+function USHires({ name, us }: { name: string; us: US }) {
   return (
-    <Card presence={p} linkText="USCIS data hub">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <RouteChip route="H-1B" size="md" />
-      </div>
-      {latest && (
-        <div className="mt-5">
-          <p className="text-4xl font-semibold tabular-nums tracking-tight text-fg">{formatNumber(latest.approvals_new)}</p>
-          <p className="mt-1 text-sm text-muted">new H-1B hires approved in FY{latest.year}</p>
-          <p className="mt-1 text-sm tabular-nums text-muted">
-            {formatNumber(latest.approvals_total)} approvals in all · {formatNumber(latest.denials_total)} denied
-          </p>
+    <section aria-labelledby="us-heading" className="min-w-0 flex-[1_1_380px] rounded-[14px] border border-border bg-surface p-6">
+      <h2 id="us-heading" className="font-serif text-[1.6rem] font-normal tracking-[-0.01em]">US H-1B new hires</h2>
+      <p className="mt-1 text-[13px] text-muted">Approved new-employment petitions for {name}, fiscal years Oct–Sep</p>
+      <USChart years={us.years} />
+      <details className="group mt-5 border-t border-border pt-4">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-accent [&::-webkit-details-marker]:hidden">
+          <Chevron /> Show the numbers
+        </summary>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[22rem] border-collapse text-left text-sm">
+            <thead className="eyebrow text-muted">
+              <tr className="border-b border-border">
+                <th scope="col" className="py-2 pr-4 font-normal">Year</th>
+                <th scope="col" className="py-2 pr-4 text-right font-normal">New hires</th>
+                <th scope="col" className="py-2 pr-4 text-right font-normal">All approvals</th>
+                <th scope="col" className="py-2 text-right font-normal">Denials</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border font-mono tabular-nums">
+              {us.years.map((y) => (
+                <tr key={y.year}>
+                  <th scope="row" className="py-2 pr-4 font-normal text-fg">FY{y.year}</th>
+                  <td className="py-2 pr-4 text-right font-medium text-fg">{formatNumber(y.approvals_new)}</td>
+                  <td className="py-2 pr-4 text-right text-muted">{formatNumber(y.approvals_total)}</td>
+                  <td className="py-2 text-right text-muted">{formatNumber(y.denials_total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
-      {us.petitioners.length > 0 && (
-        <div className="mt-5 text-sm">
-          <p className="text-muted">Files with USCIS as</p>
-          <ul className="mt-1.5 space-y-1 text-xs text-fg">
-            {shown.map((n) => (
-              <li key={n.name} className="break-words">
-                {n.name}
-                {n.state && <span className="text-muted"> · {n.state}</span>}
-              </li>
+      </details>
+    </section>
+  );
+}
+
+const ROLES_SHOWN = 6;
+
+/** The company's newest roles from its own job board, by country, with a link to the rest. */
+async function OpenRoles({ c, country, rolesHref }: { c: CompanyDetail; country: string; rolesHref: string }) {
+  const base = { ...parseJobFilters({}), company: c.id, sponsorship: "any" as const };
+  const all = await api.jobs(base, ROLES_SHOWN).catch(() => null);
+  if (!all?.items.length) return null;
+  const counts = all.countries;
+  const tab = JOB_COUNTRIES.includes(country) && counts[country] ? country : "";
+  const data = tab ? await api.jobs({ ...base, country: tab }, ROLES_SHOWN).catch(() => all) : all;
+  const tabs = [{ code: "", label: "All", n: c.open_roles }, ...JOB_COUNTRIES.filter((k) => counts[k]).map((k) => ({ code: k, label: countryShort(k), n: counts[k] }))];
+  const page = companyHref(c.id, c.name);
+  return (
+    <section aria-labelledby="roles-heading" className="min-w-0 flex-[999_1_520px]">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="roles-heading" className="font-serif text-[1.6rem] font-normal tracking-[-0.01em]">Open roles</h2>
+        {tabs.length > 2 && (
+          <nav aria-label="Roles by country" className="flex gap-1 rounded-full bg-subtle p-1">
+            {tabs.map((t) => (
+              <Link
+                key={t.code || "all"}
+                href={t.code ? `${page}?roles=${t.code}#roles-heading` : `${page}#roles-heading`}
+                scroll={false}
+                aria-current={tab === t.code ? "true" : undefined}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium ${tab === t.code ? "bg-surface text-fg shadow-sm" : "text-fg-soft hover:text-fg"}`}
+              >
+                {t.label} <span className="font-mono text-xs text-muted">{formatNumber(t.n)}</span>
+              </Link>
             ))}
-          </ul>
-          {rest.length > 0 && (
-            <details className="group mt-1.5">
-              <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-accent [&::-webkit-details-marker]:hidden">
-                <Chevron /> {rest.length} more
-              </summary>
-              <ul className="mt-1.5 space-y-1 text-xs text-fg">
-                {rest.map((n) => (
-                  <li key={n.name} className="break-words">{n.name}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
-      )}
-    </Card>
+          </nav>
+        )}
+      </div>
+      <ol className="mt-4 border-t border-border">
+        {data.items.map((j) => (
+          <li key={j.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border py-4">
+            <div className="min-w-0">
+              <Link href={jobsHref({ ...base, country: tab, job: j.id })} className="text-base font-semibold hover:text-accent">
+                {j.title}
+              </Link>
+              <p className="mt-0.5 text-[13px] text-muted">
+                {[j.department, j.location || j.countries.map(countryShort).join(", "), postedAgo(j.posted_at)].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <SignalPill job={j} />
+          </li>
+        ))}
+      </ol>
+      <Link href={tab ? jobsHref({ ...base, country: tab }) : rolesHref} className="mt-4 inline-flex items-center gap-2 font-semibold text-accent hover:underline">
+        All {formatNumber(tab ? counts[tab] : c.open_roles)} roles{tab ? ` in ${countryInText(tab)}` : ""} at {c.name}
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+      </Link>
+    </section>
   );
 }
 

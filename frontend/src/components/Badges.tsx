@@ -8,8 +8,8 @@ export function CountryBadges({ countries: given, size = "sm" }: { countries: st
   const countries = [...given].sort(byCountryOrder);
   const pill =
     size === "md"
-      ? "rounded-full border border-border bg-surface px-3 py-1 text-sm font-medium text-fg"
-      : "rounded-full border border-border px-2 py-0.5 text-[11px] font-medium tracking-wide text-fg";
+      ? "rounded-md border border-fg/70 px-2 py-0.5 font-mono text-[13px] font-medium text-fg"
+      : "rounded-[5px] border border-border-strong px-1.5 py-px font-mono text-[11px] font-medium text-fg";
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label="Sponsors in">
       {countries.map((c) => (
@@ -32,7 +32,7 @@ export function ListBadges({ lists, segment }: { lists: string[]; segment?: Segm
   return (
     <ul className="inline-flex flex-wrap gap-1 align-middle">
       {labels.map((l) => (
-        <li key={l} className="rounded-full bg-accent/10 px-2 text-[11px] font-medium leading-5 text-accent">
+        <li key={l} className="rounded-full bg-accent-soft px-2 text-[11px] font-semibold leading-5 text-accent">
           {l}
         </li>
       ))}

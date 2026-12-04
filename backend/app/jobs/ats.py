@@ -11,6 +11,7 @@ The parsers are pure functions over each API's JSON, so they are tested without 
 Only postings in a country we cover are kept; see app.jobs.locations.
 """
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -85,7 +86,11 @@ def _interval(value: str | None) -> str | None:
     return next((u for u in ("year", "month", "week", "day", "hour") if u in v), None)
 
 
+_COST_CENTRE = re.compile(r"^\d{2,}\s+")  # "2316 Marketing - Partner" -> "Marketing - Partner"
+
+
 def _clip(s: str | None, n: int) -> str | None:
+    s = _COST_CENTRE.sub("", s.strip()) if s else s
     return s[:n] if s else s
 
 

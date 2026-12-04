@@ -219,6 +219,7 @@ export type JobFilters = {
   remote: boolean;
   relocation: boolean;
   company: number | null;
+  job: number | null; // the role shown in the preview pane
   page: number;
 };
 
@@ -252,7 +253,7 @@ async function get<T>(path: string, params: Params = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
-export type Sort = "relevance" | "name" | "us_approvals";
+export type Sort = "relevance" | "name" | "us_approvals" | "roles";
 
 export type Filters = {
   q: string;
@@ -293,8 +294,8 @@ export async function fetchCompaniesCsv(f: Filters): Promise<Response> {
 }
 
 export const api = {
-  companies: (f: Filters) =>
-    get<CompanyListPage>("/companies", { ...companyParams(f), page: f.page, page_size: PAGE_SIZE }),
+  companies: (f: Filters, pageSize = PAGE_SIZE) =>
+    get<CompanyListPage>("/companies", { ...companyParams(f), page: f.page, page_size: pageSize }),
   // How many companies can sponsor somewhere now, all employers and well-known ones, plus the
   // latest US fiscal year (us_year). Two tiny requests, shared within a render.
   overview: cache(() => get<CompanyListPage>("/companies", { page_size: 1 })),

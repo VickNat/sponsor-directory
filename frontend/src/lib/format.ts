@@ -57,8 +57,8 @@ export function parseTech(v: string): TechFilter {
 /** US new-hire approval thresholds offered by the filter (0 = any). */
 export const MIN_US_OPTIONS = [0, 10, 100, 1000];
 
-const SORTS: Sort[] = ["relevance", "name", "us_approvals"];
-const SORT_PARAM: Record<Sort, string> = { relevance: "", name: "name", us_approvals: "us" };
+const SORTS: Sort[] = ["relevance", "name", "us_approvals", "roles"];
+const SORT_PARAM: Record<Sort, string> = { relevance: "", name: "name", us_approvals: "us", roles: "roles" };
 
 const numberFmt = new Intl.NumberFormat("en-GB");
 export const formatNumber = (n: number) => numberFmt.format(n);
@@ -107,6 +107,9 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
     page: Number.isFinite(page) && page > 0 ? page : 1,
   };
 }
+
+/** The company directory (/companies) with the given filters. */
+export const directoryHref = (f: Partial<Filters>) => "/companies" + filtersToQuery(f);
 
 /** Query string for the given filters, omitting defaults so URLs stay short and shareable. */
 export function filtersToQuery(f: Partial<Filters>): string {

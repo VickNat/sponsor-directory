@@ -9,9 +9,9 @@ export const alt = "Where this company can sponsor work visas";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const INK = "#1b1a17";
-const MUTED = "#67625a";
-const ACCENT = "#1f5e4b";
+const INK = "#15171a";
+const MUTED = "#5e626a";
+const ACCENT = "#0e5a47";
 
 // The link preview for one company: its name, where it can sponsor, and its US hires.
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
@@ -29,7 +29,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
       <div
         style={{
           width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between",
-          padding: "72px 80px", background: "#f7f5f0", color: INK,
+          padding: "72px 80px", background: "#f6f4ee", color: INK,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>

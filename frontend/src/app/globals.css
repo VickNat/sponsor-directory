@@ -13,54 +13,79 @@
   }
 }
 
-/* Landfall palette: warm paper and ink, one deep-green accent. Light by default; dark follows
-   the OS unless the user picked a theme (data-theme on <html>, set by ThemeToggle and the inline
-   script in layout.tsx). Text colours meet WCAG AA on bg, surface and subtle. --chart is
-   validated (lightness band, chroma, 3:1 vs surface) with the dataviz palette validator. */
+/* Landfall palette: warm paper, near-black ink, one deep sea-green accent; numbers and codes in
+   mono. Light by default; dark follows the OS unless the user picked a theme (data-theme on
+   <html>, set by ThemeToggle and the inline script in layout.tsx). Text colours meet WCAG AA on
+   bg, surface and subtle. --ink* is the inverse panel ("Today on Landfall", the footer). --chart
+   is validated (lightness band, chroma, 3:1 vs surface) with the dataviz palette validator. */
 :root {
-  --bg: #f7f5f0;
-  --surface: #fffefb;
-  --subtle: #efece5;
-  --fg: #1b1a17;
-  --muted: #67625a;
-  --border: #e3dfd6;
-  --accent: #1f5e4b;
-  --accent-fg: #fffefb; /* text on a filled accent */
-  --positive: #2a7048;
+  --bg: #f6f4ee;
+  --surface: #ffffff;
+  --subtle: #efece4;
+  --fg: #15171a;
+  --fg-soft: #3b3f45;
+  --muted: #5e626a;
+  --border: #e2ded4;
+  --border-strong: #d6d1c4;
+  --accent: #0e5a47;
+  --accent-fg: #ffffff; /* text on a filled accent */
+  --accent-soft: #e3efea;
+  --positive: #0e5a47;
   --danger: #b3261e;
   --chart: #16805c;
+  --chart-muted: #c9c3b4;
+  --ink: #15171a;
+  --ink-fg: #f6f4ee;
+  --ink-muted: #a9aeb6;
+  --ink-border: #2c3036;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #12110f;
-    --surface: #1a1917;
-    --subtle: #23211e;
-    --fg: #edeae3;
-    --muted: #a39e94;
-    --border: #2f2c28;
-    --accent: #86cdb0;
-    --accent-fg: #12110f;
-    --positive: #86cf9f;
+    --bg: #111315;
+    --surface: #171a1d;
+    --subtle: #1f2327;
+    --fg: #ecebe6;
+    --fg-soft: #c9ccd1;
+    --muted: #a2a7ae;
+    --border: #2a2f35;
+    --border-strong: #3a4047;
+    --accent: #7fd1b0;
+    --accent-fg: #0d1412;
+    --accent-soft: #18302a;
+    --positive: #7fd1b0;
     --danger: #f2a39b;
     --chart: #4fa987;
+    --chart-muted: #3a4047;
+    --ink: #1d2125;
+    --ink-fg: #ecebe6;
+    --ink-muted: #a2a7ae;
+    --ink-border: #2f353b;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #12110f;
-  --surface: #1a1917;
-  --subtle: #23211e;
-  --fg: #edeae3;
-  --muted: #a39e94;
-  --border: #2f2c28;
-  --accent: #86cdb0;
-  --accent-fg: #12110f;
-  --positive: #86cf9f;
+  --bg: #111315;
+  --surface: #171a1d;
+  --subtle: #1f2327;
+  --fg: #ecebe6;
+  --fg-soft: #c9ccd1;
+  --muted: #a2a7ae;
+  --border: #2a2f35;
+  --border-strong: #3a4047;
+  --accent: #7fd1b0;
+  --accent-fg: #0d1412;
+  --accent-soft: #18302a;
+  --positive: #7fd1b0;
   --danger: #f2a39b;
   --chart: #4fa987;
+  --chart-muted: #3a4047;
+  --ink: #1d2125;
+  --ink-fg: #ecebe6;
+  --ink-muted: #a2a7ae;
+  --ink-border: #2f353b;
   color-scheme: dark;
 }
 
@@ -69,16 +94,25 @@
   --color-surface: var(--surface);
   --color-subtle: var(--subtle);
   --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
   --color-positive: var(--positive);
   --color-danger: var(--danger);
   --color-chart: var(--chart);
-  /* next/font sets --font-inter and --font-instrument-serif on <html> (layout.tsx). */
+  --color-chart-muted: var(--chart-muted);
+  --color-ink: var(--ink);
+  --color-ink-fg: var(--ink-fg);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-border: var(--ink-border);
+  /* next/font sets these on <html> (layout.tsx). */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, "Times New Roman", serif;
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
 }
 
 body {
@@ -99,4 +133,12 @@ h3 {
 
 :focus-visible {
   outline-color: var(--accent);
+}
+
+/* Small uppercase mono labels ("TODAY ON LANDFALL", filter group names). */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }

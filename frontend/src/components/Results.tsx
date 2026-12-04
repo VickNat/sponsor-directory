@@ -1,9 +1,10 @@
 import Link from "next/link";
 
 import { CountryBadges, ListBadges } from "@/components/Badges";
+import { Monogram } from "@/components/Monogram";
 import { RouteChip } from "@/components/RouteInfo";
 import { ApiError, api, MAX_EXPORT, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
-import { countryName, filtersToQuery, formatNumber } from "@/lib/format";
+import { countryName, directoryHref, filtersToQuery, formatNumber } from "@/lib/format";
 import { jobsHref } from "@/lib/jobs";
 import { companyHref } from "@/lib/slug";
 
@@ -45,7 +46,7 @@ export async function Results({ filters }: { filters: Filters }) {
         </p>
         {widen && (
           <Link
-            href={"/" + filtersToQuery({ ...filters, all: true, page: 1 })}
+            href={directoryHref({ ...filters, all: true, page: 1 })}
             scroll={false}
             className="mt-5 inline-flex h-10 items-center rounded-full bg-fg px-5 text-sm font-medium text-bg hover:opacity-90"
           >
@@ -108,11 +109,13 @@ export async function Results({ filters }: { filters: Filters }) {
                 key={c.id}
                 className="group relative grid gap-3 px-5 py-4 transition-colors hover:bg-subtle/60 sm:px-6 md:grid-cols-[minmax(0,1fr)_12rem_7.5rem] md:items-center md:gap-6"
               >
-                <div className="min-w-0">
+                <div className="flex min-w-0 gap-4">
+                  <span className="hidden pt-0.5 sm:block"><Monogram name={c.name} /></span>
+                  <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <Link
                       href={companyHref(c.id, c.name)}
-                      className="break-words text-[1.05rem] font-medium text-fg outline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:text-accent"
+                      className="break-words text-[1.05rem] font-semibold text-fg outline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:text-accent"
                     >
                       {c.name}
                     </Link>
@@ -138,7 +141,7 @@ export async function Results({ filters }: { filters: Filters }) {
                         <>
                           {(where || c.careers_url) && <span aria-hidden="true"> · </span>}
                           <Link
-                            href={jobsHref({ company: c.id, sponsorship: "any" })}
+                            href={jobsHref({ company: c.id, sponsorship: "any", country: "" })}
                             className="relative z-10 font-medium text-accent underline-offset-4 hover:underline"
                           >
                             {formatNumber(c.open_roles)} open {c.open_roles === 1 ? "role" : "roles"}
@@ -160,13 +163,14 @@ export async function Results({ filters }: { filters: Filters }) {
                       )}
                     </div>
                   )}
+                  </div>
                 </div>
                 <div className="flex items-center justify-between gap-3 md:contents">
                   <CountryBadges countries={c.countries} />
                   <p className="text-right tabular-nums">
                     {c.us && c.us.approvals_new > 0 ? (
                       <>
-                        <span className="text-lg font-semibold leading-none text-fg">{formatNumber(c.us.approvals_new)}</span>
+                        <span className="font-mono text-lg font-medium leading-none text-fg">{formatNumber(c.us.approvals_new)}</span>
                         <span className="ml-1.5 text-xs text-muted md:hidden">US hires {fy}</span>
                       </>
                     ) : (
@@ -193,7 +197,7 @@ function Pagination({ filters, page, pages }: { filters: Filters; page: number; 
   return (
     <nav aria-label="Pagination" className="mt-6 flex items-center justify-between gap-3">
       {page > 1 ? (
-        <Link href={"/" + filtersToQuery({ ...filters, page: page - 1 })} className={link} scroll={false}>
+        <Link href={directoryHref({ ...filters, page: page - 1 })} className={link} scroll={false}>
           ← Previous
         </Link>
       ) : (
@@ -203,7 +207,7 @@ function Pagination({ filters, page, pages }: { filters: Filters; page: number; 
         Page {formatNumber(page)} of {formatNumber(pages)}
       </span>
       {page < pages ? (
-        <Link href={"/" + filtersToQuery({ ...filters, page: page + 1 })} className={link} scroll={false}>
+        <Link href={directoryHref({ ...filters, page: page + 1 })} className={link} scroll={false}>
           Next →
         </Link>
       ) : (
