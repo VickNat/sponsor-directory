@@ -26,6 +26,7 @@ from sqlalchemy import (
     Text,
     TypeDecorator,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -490,6 +491,11 @@ class Job(Base):
     salary_max: Mapped[int | None] = mapped_column(Integer)
     salary_currency: Mapped[str | None] = mapped_column(String(3))
     salary_interval: Mapped[str | None] = mapped_column(String(16))  # year | month | hour | ...
+    # What the posting itself says (app.jobs.sponsorship): offered | not_offered | unclear | None
+    # (silent), with the sentence that decided it; and whether it mentions relocation support.
+    sponsorship: Mapped[str | None] = mapped_column(String(16))
+    sponsorship_note: Mapped[str | None] = mapped_column(String(320))
+    relocation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     first_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 

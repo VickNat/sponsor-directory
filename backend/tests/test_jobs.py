@@ -1,4 +1,4 @@
-"""Open roles: location parsing, the three ATS parsers, and the daily refresh."""
+"""Open roles: location parsing, the three ATS parsers, sponsorship flags and the daily refresh."""
 
 from datetime import timedelta
 
@@ -10,6 +10,7 @@ from app.entities.seeds import load_seeds
 from app.jobs import ats
 from app.jobs.locations import countries_in, country_from_name, ordered
 from app.jobs.refresh import STALE_AFTER, read_boards, refresh_jobs, sync_boards
+from app.jobs.sponsorship import NOT_OFFERED, OFFERED, UNCLEAR, classify, html_to_text
 from app.models import Job, JobBoard, utcnow
 
 
@@ -182,3 +183,84 @@ def test_board_removed_from_csv_takes_its_jobs(db, monkeypatch):
     refresh_jobs(db, http=fake_hub({"openai": ASHBY}))
     assert {b.board for b in db.scalars(select(JobBoard))} == {"openai"}
     assert db.scalar(select(func.count()).select_from(Job)) == 1
+
+
+# -- sponsorship and relocation (what the posting says) -------------------------------------------
+
+
+@pytest.mark.parametrize("text, verdict", [
+    ("Visa sponsorship: We do sponsor visas!", OFFERED),
+    ("✅ We can sponsor your visa.", OFFERED),
+    ("✈️ Relocation support and visa sponsorship where applicable", OFFERED),
+    ("Skilled Worker visa sponsorship is available for this role.", OFFERED),
+    ("Unfortunately, we are unable to provide visa sponsorship for this role.", NOT_OFFERED),
+    ("Toast will not sponsor applicants for work visas for this role.", NOT_OFFERED),
+    ("Visa Sponsorship not offered for this role", NOT_OFFERED),
+    ("This position is not eligible for visa sponsorship.", NOT_OFFERED),
+    ("You must be work authorized in the United States without the need for new visa sponsorship.", NOT_OFFERED),
+    ("This position requires authorization to work in the United States without employer sponsorship "
+     "now or in the future.", NOT_OFFERED),
+    ("Applicants for this position must hold the right to work in the UK.", NOT_OFFERED),
+    ("Right to work: Valid and current right to work in the United Kingdom.", NOT_OFFERED),
+    ("visa sponsorship or support is unavailable for this role", NOT_OFFERED),
+    ("We are unable to support visa applications for internships.", NOT_OFFERED),
+    # "U.S." must not split the sentence before the part that matters.
+    ("Please note the Company may not be able to employ candidates who have work authorization related to "
+     "certain U.S. visa categories, or support future H-1B sponsorship at this time.", NOT_OFFERED),
+    # Company-wide perk vs. a line about this role: the role wins.
+    ("Perks: relocation support and visa sponsorship where applicable.\n"
+     "We're unable to offer visa sponsorship for this role.", NOT_OFFERED),
+    ("We can sponsor visas in the UK.\nIn the US we cannot sponsor visas.", UNCLEAR),
+    # Not about visas at all.
+    ("Cloudflare complies with export laws without sponsorship for an export license.", None),
+    ("Build executive sponsorship across the C-suite.", None),
+    ("Will you now or in the future require sponsorship?", None),  # an application question
+    ("Familiarity with card networks (Visa, Mastercard).", None),
+    ("", None),
+])
+def test_sponsorship_verdicts(text, verdict):
+    got, note, _ = classify(text)
+    assert got == verdict
+    assert (note is None) == (verdict is None)
+
+
+def test_sponsorship_note_is_the_deciding_sentence():
+    _, note, _ = classify("We build payments. Unfortunately, we are unable to provide visa sponsorship. Apply now!")
+    assert note == "Unfortunately, we are unable to provide visa sponsorship."
+
+
+@pytest.mark.parametrize("text, relocation", [
+    ("We use a hybrid model and offer relocation assistance to new employees.", True),
+    ("✈️ We can help you relocate to the UK", True),
+    ("This position is not eligible for relocation assistance.", False),
+    ("Relocation assistance will not be provided for this role.", False),
+    ("Must be willing to relocate.", False),
+])
+def test_relocation(text, relocation):
+    assert classify(text)[2] is relocation
+
+
+def test_html_to_text_handles_greenhouse_double_escaping():
+    raw = "&lt;p&gt;Visa sponsorship: &lt;strong&gt;We do sponsor visas!&lt;/strong&gt;&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Perk&lt;/li&gt;&lt;/ul&gt;"
+    assert html_to_text(raw) == "Visa sponsorship: We do sponsor visas!\nPerk"
+    assert html_to_text(None) == ""
+
+
+def test_parsers_carry_description_text():
+    gh = {"jobs": [dict(GREENHOUSE["jobs"][0], content="&lt;p&gt;We can sponsor visas.&lt;/p&gt;")]}
+    assert ats.parse_greenhouse(gh)[0].text == "We can sponsor visas."
+    ashby = {"jobs": [dict(ASHBY["jobs"][0], descriptionPlain="Visa sponsorship is available.")]}
+    assert ats.parse_ashby(ashby)[0].text == "Visa sponsorship is available."
+    lever = [dict(LEVER[0], descriptionPlain="Intro.", lists=[{"text": "Perks", "content": "<li>Relocation support</li>"}],
+                  additionalPlain="We are unable to provide visa sponsorship.")]
+    text = ats.parse_lever(lever)[0].text
+    assert "Perks\nRelocation support" in text and text.endswith("visa sponsorship.")
+
+
+def test_refresh_stores_sponsorship(db, monkeypatch):
+    monkeypatch.setattr("app.jobs.refresh.read_boards", lambda: BOARDS[:1])
+    page = {"jobs": [dict(GREENHOUSE["jobs"][0],
+                          content="&lt;p&gt;We offer relocation assistance. Visa sponsorship is available.&lt;/p&gt;")]}
+    refresh_jobs(db, http=fake_hub({"stripe": page}))
+    j = db.scalars(select(Job)).one()
+    assert (j.sponsorship, j.sponsorship_note, j.relocation) == (OFFERED, "Visa sponsorship is available.", True)

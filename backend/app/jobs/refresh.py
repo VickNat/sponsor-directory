@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.entities.normalize import company_key
 from app.jobs import ats
 from app.jobs.locations import ordered
+from app.jobs.sponsorship import classify
 from app.models import CanonicalCompany, CompanyAlias, Job, JobBoard, utcnow
 
 SEED = Path(__file__).resolve().parent.parent / "seeds" / "job_boards.csv"
@@ -123,6 +124,7 @@ def _apply(session: Session, board: JobBoard, postings: list[ats.Posting], repor
         j.salary_min, j.salary_max = _int(p.salary_min), _int(p.salary_max)
         j.salary_currency = (p.salary_currency or "")[:3] or None
         j.salary_interval = p.salary_interval
+        j.sponsorship, j.sponsorship_note, j.relocation = classify(p.text)
         j.last_seen = now
     for j in existing.values():
         session.delete(j)

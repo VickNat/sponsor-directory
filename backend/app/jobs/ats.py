@@ -19,6 +19,7 @@ import httpx
 
 from app.config import get_settings
 from app.jobs.locations import countries_in, country_from_name
+from app.jobs.sponsorship import html_to_text
 
 ATS = ("greenhouse", "ashby", "lever")
 MAX_BYTES = 80 * 2**20  # with descriptions, the biggest boards are tens of MB
@@ -42,6 +43,7 @@ class Posting:
     salary_max: int | None = None
     salary_currency: str | None = None
     salary_interval: str | None = None
+    text: str = ""  # plain-text description, for app.jobs.sponsorship; not stored
 
 
 def board_url(ats: str, board: str, region: str = "") -> str:
@@ -100,6 +102,7 @@ def parse_greenhouse(data: dict) -> list[Posting]:
             location=loc if countries_in(loc) or not offices else offices,
             countries=countries, department=_clip(depts[0] if depts else None, 256),
             workplace=_workplace(None, loc), posted_at=_iso(j.get("first_published") or j.get("updated_at")),
+            text=html_to_text(j.get("content")),
         ))
     return out
 
@@ -131,6 +134,7 @@ def parse_ashby(data: dict) -> list[Posting]:
             workplace=_workplace(j.get("workplaceType"), loc) or ("remote" if j.get("isRemote") else None),
             posted_at=_iso(j.get("publishedAt")),
             salary_min=lo, salary_max=hi, salary_currency=cur, salary_interval=interval,
+            text=j.get("descriptionPlain") or html_to_text(j.get("descriptionHtml")),
         ))
     return out
 
@@ -153,6 +157,11 @@ def parse_lever(data: list) -> list[Posting]:
             posted_at=datetime.fromtimestamp(created / 1000, timezone.utc) if created else None,
             salary_min=sal.get("min"), salary_max=sal.get("max"), salary_currency=sal.get("currency"),
             salary_interval=_interval(sal.get("interval")),
+            text="\n".join(filter(None, [
+                j.get("descriptionPlain") or "",
+                *(f"{x.get('text', '')}\n{html_to_text(x.get('content'))}" for x in j.get("lists") or []),
+                j.get("additionalPlain") or "",
+            ])),
         ))
     return out
 
