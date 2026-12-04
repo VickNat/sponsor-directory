@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { api, type NewSponsor } from "@/lib/api";
 import { countryInText, countryShort } from "@/lib/format";
+import { companyHref } from "@/lib/slug";
 
 const COUNTRIES = ["GB", "NL", "DK"];
 const MAX_ITEMS = 200;
@@ -49,7 +50,7 @@ ${items.join("\n")}
 }
 
 function item(s: NewSponsor, e: NewSponsor["added"][number], origin: string): string {
-  const link = `${origin}/companies/${s.id}`;
+  const link = origin + companyHref(s.id, s.name);
   const verb = e.status === "returning" ? "is back on" : "joined";
   const title = `${s.name} ${verb} the ${countryShort(e.country)} sponsor register`;
   const parts = [

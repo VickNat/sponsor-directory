@@ -8,12 +8,16 @@ import { ErrorPanel } from "@/components/Results";
 import { RouteChip } from "@/components/RouteInfo";
 import { api, ApiError, type NewSponsor, type NewSponsors } from "@/lib/api";
 import { byCountryOrder, countryInText, countryName, countryShort, formatDate, formatNumber } from "@/lib/format";
+import { companyHref } from "@/lib/slug";
 
 export const metadata: Metadata = {
   title: "New sponsors",
   description:
     "Companies newly licensed to sponsor work visas in the UK, the Netherlands and Denmark, updated daily from the official registers.",
-  alternates: { types: { "application/rss+xml": [{ url: "/new/feed.xml", title: "Landfall: new sponsors" }] } },
+  alternates: {
+    canonical: "/new",
+    types: { "application/rss+xml": [{ url: "/new/feed.xml", title: "Landfall: new sponsors" }] },
+  },
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -182,7 +186,7 @@ function NotableCard({ s }: { s: NewSponsor }) {
     <li className="group relative flex flex-col rounded-2xl border border-border bg-surface p-6 transition-colors hover:border-fg/30">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <Link
-          href={`/companies/${s.id}`}
+          href={companyHref(s.id, s.name)}
           className="font-serif text-2xl leading-tight text-fg outline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:text-accent"
         >
           {s.name}
@@ -224,7 +228,7 @@ function OtherRow({ s }: { s: NewSponsor }) {
     <li className="group relative grid gap-2 px-5 py-3.5 transition-colors hover:bg-subtle/60 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6 sm:px-6">
       <div className="min-w-0">
         <Link
-          href={`/companies/${s.id}`}
+          href={companyHref(s.id, s.name)}
           className="break-words font-medium text-fg outline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:text-accent"
         >
           {s.name}

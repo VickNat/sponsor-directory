@@ -293,3 +293,9 @@ class NewSponsorsOut(BaseModel):
     others: list[NewSponsor]  # everyone else, latest first, up to `limit`
     others_total: int
     limit: int
+
+
+class SitemapCompany(BaseModel):
+    id: int
+    name: str
+    updated_at: datetime

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Instrument_Serif } from "next/font/google";
 
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
+import { SITE_URL } from "@/lib/site";
 
 import "./globals.css";
 
@@ -17,6 +18,7 @@ const instrumentSerif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Landfall · Companies that can sponsor your work visa",
     template: "%s · Landfall",
@@ -25,6 +27,7 @@ export const metadata: Metadata = {
     "Search companies that can sponsor work visas in the UK, the Netherlands, Denmark and the US, from official government data. A sponsor directory, not a job board.",
   applicationName: "Landfall",
   openGraph: { siteName: "Landfall", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

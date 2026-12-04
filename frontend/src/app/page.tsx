@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
@@ -9,6 +10,9 @@ import { api, ApiError } from "@/lib/api";
 import { byCountryOrder, countryShort, formatDate, parseFilters } from "@/lib/format";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+// Filtered views (?tech=1, ?country=GB...) are the same page to search engines.
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 // The hero text is a static shell. Everything that depends on the request (the search box's
 // value, live counts, results) streams in inside <Suspense>.

@@ -11,6 +11,7 @@ import { USChart } from "@/components/USChart";
 import { api, ApiError, type CompanyDetail, type CountryPresence, type RegisterRecord } from "@/lib/api";
 import {
   byCountryOrder,
+  countryInText,
   countryName,
   formatDate,
   formatNumber,
@@ -18,6 +19,7 @@ import {
   SOURCE_NAMES,
   sourceLabel,
 } from "@/lib/format";
+import { companyHref, parseCompanySlug } from "@/lib/slug";
 
 type Props = { params: Promise<{ id: string }> };
 type US = NonNullable<CompanyDetail["us"]>;
@@ -25,16 +27,51 @@ type US = NonNullable<CompanyDetail["us"]>;
 const MAX_FILING_NAMES = 4;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
+  const id = parseCompanySlug((await params).id);
+  if (!id) return { title: "Company not found" };
   try {
     const c = await api.company(id);
+    const url = companyHref(c.id, c.name);
+    const description = describe(c);
     return {
-      title: c.name,
-      description: `Where ${c.name} can sponsor work visas, from official registers and USCIS H-1B data.`,
+      title: `${c.name} visa sponsorship`,
+      description,
+      alternates: { canonical: url },
+      openGraph: { title: `${c.name}: visa sponsorship`, description, url, type: "website" },
     };
   } catch {
     return { title: "Company not found" };
   }
+}
+
+/** One-sentence summary for search results and link previews. */
+function describe(c: CompanyDetail): string {
+  const now = [...new Set(c.countries.filter((p) => p.can_sponsor).map((p) => p.country))].sort(byCountryOrder);
+  const places = now.map(countryInText);
+  const where = places.length > 1 ? `${places.slice(0, -1).join(", ")} and ${places.at(-1)}` : places[0];
+  const us = c.us?.latest;
+  return [
+    where ? `${c.name} can sponsor work visas in ${where}.` : `${c.name}: work visa sponsorship history.`,
+    us && us.approvals_new > 0 ? `${formatNumber(us.approvals_new)} new H-1B hires approved in FY${us.year}.` : "",
+    "From official sponsor registers and USCIS data.",
+  ].filter(Boolean).join(" ");
+}
+
+/** schema.org data for search engines: the organization, its site and where it is based. */
+function JsonLd({ c }: { c: CompanyDetail }) {
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: c.name,
+    ...(c.aliases.length ? { alternateName: c.aliases } : {}),
+    ...(c.website ? { url: c.website } : {}),
+    ...(c.ticker ? { tickerSymbol: c.ticker } : {}),
+    ...(c.hq_country ? { address: { "@type": "PostalAddress", addressCountry: c.hq_country } } : {}),
+    ...(c.careers_url ? { sameAs: [c.careers_url] } : {}),
+  };
+  // "<" escaped so a name can never close the script tag.
+  const json = JSON.stringify(data).replace(/</g, "\\u003c");
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
 }
 
 // The back link is a static shell; the company streams in once its id is known.
@@ -58,10 +95,11 @@ async function Company({ id }: { id: string }) {
   // Marks the request-time rendering as intentional, so generateMetadata's (uncached) fetch can
   // stream with the page instead of blocking it. Inside <Suspense>: the shell stays static.
   await connection();
-  if (!/^\d{1,10}$/.test(id)) notFound();
+  const companyId = parseCompanySlug(id);
+  if (!companyId) notFound();
   let c: CompanyDetail;
   try {
-    c = await api.company(id);
+    c = await api.company(companyId);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) notFound();
     return <ErrorPanel title="Couldn’t load this company" message={e instanceof ApiError ? e.message : "Something went wrong."} />;
@@ -80,6 +118,7 @@ async function Company({ id }: { id: string }) {
 
   return (
     <article>
+      <JsonLd c={c} />
       <header>
         <ListBadges lists={c.lists} segment={c.segment} />
         <h1 className="mt-3 break-words font-serif text-5xl leading-[1.02] tracking-tight text-fg sm:text-7xl">{c.name}</h1>

@@ -7,6 +7,7 @@ import type { Suggestion } from "@/app/api/suggest/route";
 import { rememberList } from "@/components/BackLink";
 import type { Filters } from "@/lib/api";
 import { byCountryOrder, countryShort, filtersToQuery } from "@/lib/format";
+import { companyHref } from "@/lib/slug";
 
 /**
  * The hero search: an ARIA combobox. Typing shows the best few companies (pick one to open it);
@@ -60,10 +61,10 @@ export function SearchBox({ filters }: { filters: Filters }) {
     startTransition(() => router.replace("/" + filtersToQuery({ ...filters, q, page: 1 }), { scroll: false }));
   }
 
-  function openCompany(id: number) {
+  function openCompany(id: number, name: string) {
     setOpen(false);
     rememberList();
-    router.push(`/companies/${id}`);
+    router.push(companyHref(id, name));
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -78,7 +79,7 @@ export function SearchBox({ filters }: { filters: Filters }) {
       setOpen(false);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (expanded && active >= 0 && active < shown.length) openCompany(shown[active].id);
+      if (expanded && active >= 0 && active < shown.length) openCompany(shown[active].id, shown[active].name);
       else search(term);
     }
   }
@@ -157,7 +158,7 @@ export function SearchBox({ filters }: { filters: Filters }) {
             role="option"
             aria-selected={active === i}
             onMouseDown={(e) => e.preventDefault()} // keep focus: the click below still fires
-            onClick={() => openCompany(s.id)}
+            onClick={() => openCompany(s.id, s.name)}
             onMouseEnter={() => setActive(i)}
             className={`flex cursor-pointer items-center justify-between gap-4 px-5 py-2.5 ${active === i ? "bg-subtle" : ""}`}
           >

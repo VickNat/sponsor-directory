@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import ColumnElement, Select, case, false, func, select, union
+from sqlalchemy import ColumnElement, Select, case, false, func, or_, select, union
 from sqlalchemy.orm import Session
 
 from app.api import schemas
@@ -540,3 +540,24 @@ def sectors(session: SessionDep):
         segments=[schemas.SectorCount(key=k, count=segs.get(k, 0)) for k in SEGMENTS],
         sectors=[schemas.SectorCount(key=name, count=n) for name, n in secs],
     )
+
+
+# -- GET /sitemap/companies ----------------------------------------------------------------------
+
+MAX_SITEMAP = 50_000  # the sitemap protocol's per-file limit
+
+
+@router.get("/sitemap/companies", response_model=list[schemas.SitemapCompany])
+def sitemap_companies(session: SessionDep):
+    """Company pages worth indexing: well-known companies and anyone sponsoring in 2+ countries,
+    as long as they can sponsor now. The ~140k single-register small employers are left out:
+    their pages are thin, and a sitemap full of them would dilute the useful ones."""
+    rows = session.execute(
+        select(CanonicalCompany.id, CanonicalCompany.canonical_name, CanonicalCompany.updated_at)
+        .where(CanonicalCompany.sponsor_countries != "",
+               or_(CanonicalCompany.seed_key.is_not(None),
+                   CanonicalCompany.sponsor_countries.like("%,%")))
+        .order_by(CanonicalCompany.id)
+        .limit(MAX_SITEMAP)
+    ).all()
+    return [schemas.SitemapCompany(id=i, name=n, updated_at=u) for i, n, u in rows]

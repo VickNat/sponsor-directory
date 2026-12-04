@@ -253,6 +253,7 @@ export const api = {
   stats: cache(() => get<Stats>("/stats")), // shared by header + filters within one request
   sources: () => get<Source[]>("/sources"),
   sectors: cache(() => get<Sectors>("/sectors")),
+  sitemapCompanies: () => get<{ id: number; name: string; updated_at: string }[]>("/sitemap/companies"),
   newSponsors: (days: number, country = "", limit = 100) =>
     get<NewSponsors>("/new-sponsors", { days, country, limit }),
 };

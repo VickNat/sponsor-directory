@@ -7,6 +7,7 @@ import { ROUTES, SOURCES, type Country } from "@/lib/routes";
 export const metadata: Metadata = {
   title: "About",
   description: "What Landfall shows, where the data comes from, and what each visa route means.",
+  alternates: { canonical: "/about" },
 };
 
 const COUNTRY_ORDER: Country[] = ["GB", "NL", "DK", "US"];

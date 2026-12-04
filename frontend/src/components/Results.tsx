@@ -4,6 +4,7 @@ import { CountryBadges, ListBadges } from "@/components/Badges";
 import { RouteChip } from "@/components/RouteInfo";
 import { ApiError, api, MAX_EXPORT, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
 import { countryName, filtersToQuery, formatNumber } from "@/lib/format";
+import { companyHref } from "@/lib/slug";
 
 const MAX_ROUTES = 2;
 
@@ -109,7 +110,7 @@ export async function Results({ filters }: { filters: Filters }) {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <Link
-                      href={`/companies/${c.id}`}
+                      href={companyHref(c.id, c.name)}
                       className="break-words text-[1.05rem] font-medium text-fg outline-offset-4 after:absolute after:inset-0 after:content-[''] group-hover:text-accent"
                     >
                       {c.name}
