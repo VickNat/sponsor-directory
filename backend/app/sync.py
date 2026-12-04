@@ -166,8 +166,8 @@ def _sync_decisions(src: Session, dst: Session, company: dict[int, int], r: Sync
     ]
     for chunk in _chunks(stale):
         dst.execute(delete(MatchCandidate).where(MatchCandidate.id.in_(chunk)))
-    if rows:
-        dst.execute(insert(MatchCandidate.__table__), rows)
+    for chunk in _chunks(rows):  # small round trips: a slow link drops one huge statement
+        dst.execute(insert(MatchCandidate.__table__), chunk)
     r.decisions = Counter((row["source"], row["status"].value) for row in rows)
 
 
@@ -184,7 +184,9 @@ def _sync_uscis(src: Session, dst: Session, company: dict[int, int], r: SyncRepo
     } for p in petitioners if p.company_id in company]
     r.skipped_petitioners = len(petitioners) - len(rows)
     pt = USCISPetitioner.__table__
-    new_id = dict(dst.execute(insert(pt).returning(pt.c.name, pt.c.id), rows).all()) if rows else {}
+    new_id: dict[str, int] = {}
+    for chunk in _chunks(rows):
+        new_id.update(dst.execute(insert(pt).returning(pt.c.name, pt.c.id), chunk).all())
     r.petitioners = len(new_id)
 
     years = [{
@@ -196,8 +198,8 @@ def _sync_uscis(src: Session, dst: Session, company: dict[int, int], r: SyncRepo
                USCISPetitionerYear.measures, USCISPetitionerYear.fetched_at)
         .join(USCISPetitioner, USCISPetitioner.id == USCISPetitionerYear.petitioner_id)
     ) if name in new_id]
-    if years:
-        dst.execute(insert(USCISPetitionerYear.__table__), years)
+    for chunk in _chunks(years):
+        dst.execute(insert(USCISPetitionerYear.__table__), chunk)
     r.petitioner_years = len(years)
 
     taxes = [{
@@ -206,6 +208,6 @@ def _sync_uscis(src: Session, dst: Session, company: dict[int, int], r: SyncRepo
         select(USCISTaxID.company_id, USCISTaxID.tax_id, USCISTaxID.approvals, USCISTaxID.discovered_from,
                USCISTaxID.created_at)
     ) if cid in company]
-    if taxes:
-        dst.execute(insert(USCISTaxID.__table__), taxes)
+    for chunk in _chunks(taxes):
+        dst.execute(insert(USCISTaxID.__table__), chunk)
     r.tax_ids = len(taxes)
