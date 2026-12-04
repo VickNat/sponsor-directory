@@ -14,6 +14,9 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <BrandLink />
         <nav aria-label="Site" className="flex items-center gap-1">
+          <Link href="/new" className={navLink}>
+            New<span className="hidden sm:inline"> sponsors</span>
+          </Link>
           <Link href="/about" className={navLink}>
             About
           </Link>
@@ -52,6 +55,11 @@ export function SiteFooter() {
         <div>
           <h2 className="text-xs font-medium uppercase tracking-[0.12em] text-muted">Landfall</h2>
           <ul className="mt-4 space-y-2.5">
+            <li>
+              <Link href="/new" className="text-fg underline-offset-4 hover:underline">
+                New sponsors
+              </Link>
+            </li>
             <li>
               <Link href="/about" className="text-fg underline-offset-4 hover:underline">
                 About

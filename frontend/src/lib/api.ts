@@ -136,6 +136,39 @@ export type Sectors = {
   sectors: { key: string; count: number }[];
 };
 
+/** One country where a company newly appeared on the sponsor register. */
+export type NewEntry = {
+  country: string;
+  status: "new" | "returning"; // returning: listed before, dropped, now back
+  added_at: string;
+  routes: string[];
+};
+
+export type NewSponsor = {
+  id: number;
+  name: string;
+  hq_country: string | null;
+  is_tech: boolean;
+  segment: Segment | null;
+  lists: string[];
+  countries: string[]; // where it can sponsor now
+  added: NewEntry[]; // latest first
+  careers_url: string | null;
+};
+
+/** Employers newly licensed to sponsor on a register (GET /new-sponsors, cacheable). */
+export type NewSponsors = {
+  since: string;
+  days: number;
+  country: string | null;
+  total: number;
+  by_country: Record<string, number>;
+  notable: NewSponsor[];
+  others: NewSponsor[];
+  others_total: number;
+  limit: number;
+};
+
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
@@ -204,4 +237,6 @@ export const api = {
   stats: cache(() => get<Stats>("/stats")), // shared by header + filters within one request
   sources: () => get<Source[]>("/sources"),
   sectors: cache(() => get<Sectors>("/sectors")),
+  newSponsors: (days: number, country = "", limit = 100) =>
+    get<NewSponsors>("/new-sponsors", { days, country, limit }),
 };

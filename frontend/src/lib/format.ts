@@ -10,6 +10,9 @@ export function countryName(code: string): string {
   }
 }
 
+/** Country name for running text: "the Netherlands", "the United Kingdom", "Denmark". */
+export const countryInText = (code: string) => (code === "GB" || code === "NL" || code === "US" ? "the " : "") + countryName(code);
+
 /** Countries the directory covers, in display order, with their short badge label. */
 export const COUNTRIES: { code: string; short: string }[] = [
   { code: "GB", short: "UK" },

@@ -13,12 +13,12 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api import companies
+from app.api import companies, new_sponsors
 from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db import SessionLocal
 
-CACHEABLE_PATHS = frozenset({"/companies", "/stats", "/changes", "/sources", "/sectors"})
+CACHEABLE_PATHS = frozenset({"/companies", "/stats", "/changes", "/sources", "/sectors", "/new-sponsors"})
 CACHEABLE_PREFIXES = ("/companies/",)  # /companies/{id} and /companies/{id}/trend
 
 DESCRIPTION = (
@@ -101,6 +101,7 @@ def create_app(
         return response
 
     app.include_router(companies.router)
+    app.include_router(new_sponsors.router)
     app.include_router(router)
     return app
 

@@ -258,3 +258,38 @@ class SectorsOut(BaseModel):
     tech: int
     segments: list[SectorCount]  # in fixed order: software, hardware, it_services, fintech
     sectors: list[SectorCount]  # largest first
+
+
+class NewEntry(BaseModel):
+    """One country where a company newly appeared on the sponsor register."""
+
+    country: str
+    status: str  # new: first time on that country's register | returning: listed before, removed, back
+    added_at: datetime
+    routes: list[str]  # register routes it holds there now
+
+
+class NewSponsor(BaseModel):
+    id: int
+    name: str
+    hq_country: str | None
+    is_tech: bool
+    segment: str | None
+    lists: list[str]
+    countries: list[str]  # where it can sponsor now (every source, US included)
+    added: list[NewEntry]  # latest first
+    careers_url: str | None
+
+
+class NewSponsorsOut(BaseModel):
+    """Employers that became licensed to sponsor on a register (GET /new-sponsors)."""
+
+    since: datetime
+    days: int
+    country: str | None
+    total: int  # companies, notable + others
+    by_country: dict[str, int]  # companies newly listed per country
+    notable: list[NewSponsor]  # well-known (S&P 500 / curated tech): all of them
+    others: list[NewSponsor]  # everyone else, latest first, up to `limit`
+    others_total: int
+    limit: int
