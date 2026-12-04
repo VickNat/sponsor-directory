@@ -341,3 +341,14 @@ class JobsPage(BaseModel):
     page_size: int
     pages: int
     countries: dict[str, int]  # matches per country under the other filters (for the country chips)
+
+
+class CareersSite(BaseModel):
+    """A sponsoring tech company whose roles live on its own careers site, not a board we read."""
+
+    id: int
+    name: str
+    segment: str | None
+    careers_url: str
+    countries: list[str]  # where it can sponsor now
+    us_hires: int | None  # new H-1B hires in the latest fiscal year, for scale

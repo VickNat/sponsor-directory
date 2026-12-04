@@ -19,7 +19,7 @@ from app.api import schemas
 from app.api.deps import SessionDep, parse_country
 from app.jobs.locations import ORDER
 from app.jobs.sponsorship import NOT_OFFERED, OFFERED
-from app.models import CanonicalCompany, Job
+from app.models import CanonicalCompany, Job, JobBoard, SponsorshipSignal
 from app.search import escape_like, normalise_term
 
 router = APIRouter(tags=["jobs"])
@@ -106,3 +106,42 @@ def list_jobs(
         ))
     return schemas.JobsPage(items=items, total=total, page=page, page_size=page_size,
                             pages=math.ceil(total / page_size) if total else 0, countries=by_country)
+
+
+ELSEWHERE_MAX = 40
+
+
+@router.get("/jobs/elsewhere", response_model=list[schemas.CareersSite])
+def careers_elsewhere(
+    session: SessionDep,
+    country: Annotated[str | None, Query(description="GB, NL, DK or US")] = None,
+    segment: Literal["tech", "software", "hardware", "it_services", "fintech"] | None = None,
+):
+    """Sponsoring tech companies that list roles only on their own careers sites (Google, Amazon,
+    Microsoft, Apple, Meta, Nvidia...): no public job-board API, so /jobs can't show their roles.
+    Biggest US sponsors first."""
+    from app.api.companies import latest_us_year
+    from app.us.uscis import SOURCE as US_SOURCE
+
+    cc = parse_country(country)
+    cc = cc if cc in ORDER else None
+    year = latest_us_year(session)
+    hires = (
+        select(SponsorshipSignal.company_id, SponsorshipSignal.approvals_new)
+        .where(SponsorshipSignal.source == US_SOURCE, SponsorshipSignal.year == year).subquery()
+    )
+    conds = [
+        Company.is_tech.is_(True), Company.seed_key.is_not(None), Company.careers_url.is_not(None),
+        Company.sponsor_countries != "", Company.id.not_in(select(JobBoard.company_id)),
+    ]
+    if cc:
+        conds.append(Company.sponsor_countries.like(f"%{cc}%"))
+    if segment and segment != "tech":
+        conds.append(Company.tech_segment == segment)
+    rows = session.execute(
+        select(Company, hires.c.approvals_new).outerjoin(hires, hires.c.company_id == Company.id).where(*conds)
+        .order_by(func.coalesce(hires.c.approvals_new, -1).desc(), Company.name_key).limit(ELSEWHERE_MAX)
+    ).all()
+    return [schemas.CareersSite(id=c.id, name=c.canonical_name, segment=c.tech_segment, careers_url=c.careers_url,
+                                countries=c.sponsor_countries.split(","), us_hires=n)
+            for c, n in rows]

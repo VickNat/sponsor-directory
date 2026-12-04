@@ -198,6 +198,16 @@ export type JobsPage = {
   countries: Record<string, number>;
 };
 
+/** A sponsoring tech company that lists roles only on its own careers site (GET /jobs/elsewhere). */
+export type CareersSite = {
+  id: number;
+  name: string;
+  segment: Segment | null;
+  careers_url: string;
+  countries: string[];
+  us_hires: number | null;
+};
+
 /** likely: licensed to sponsor there and the posting doesn't say no; offered: the posting says yes. */
 export type JobSponsorship = "likely" | "offered" | "any";
 
@@ -308,6 +318,8 @@ export const api = {
       page: f.page,
       page_size: pageSize,
     }),
+  jobsElsewhere: (country: string, tech: TechFilter) =>
+    get<CareersSite[]>("/jobs/elsewhere", { country, segment: tech || undefined }),
   sitemapCompanies: () => get<{ id: number; name: string; updated_at: string }[]>("/sitemap/companies"),
   newSponsors: (days: number, country = "", limit = 100) =>
     get<NewSponsors>("/new-sponsors", { days, country, limit }),

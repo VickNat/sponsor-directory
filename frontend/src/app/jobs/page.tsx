@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
 import { JobList } from "@/components/JobList";
 import { ErrorPanel } from "@/components/Results";
-import { api, ApiError, type JobFilters, type JobSponsorship, type JobsPage } from "@/lib/api";
-import { countryInText, countryName, formatNumber, SEGMENTS } from "@/lib/format";
+import { api, ApiError, type CareersSite, type JobFilters, type JobSponsorship, type JobsPage } from "@/lib/api";
+import { countryInText, countryName, countryShort, formatNumber, SEGMENTS, segmentShort } from "@/lib/format";
 import { JOB_COUNTRIES, jobsHref, parseJobFilters } from "@/lib/jobs";
 import { companyHref } from "@/lib/slug";
 
@@ -53,6 +54,7 @@ const chip = (on: boolean) =>
 const count = (on: boolean) => `tabular-nums ${on ? "text-bg/70" : "text-muted"}`;
 
 async function Board({ searchParams }: { searchParams: SearchParams }) {
+  await connection(); // request-time on purpose: rows show "posted 3 days ago" from the current time
   const f = parseJobFilters(await searchParams);
   let data: JobsPage;
   try {
@@ -179,11 +181,78 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
 
         <p className="mt-8 max-w-2xl text-xs leading-relaxed text-muted">
           Roles come from the public job boards companies publish on Greenhouse, Ashby and Lever, and link to the
-          posting on the company’s own page: apply there. Some big employers (Google, Amazon, Microsoft, Apple, Meta)
-          run their own careers sites and aren’t listed here yet; their company pages link to them.
+          posting on the company’s own page: apply there.
         </p>
       </section>
+
+      {data.page === 1 && !f.company && !f.q && (
+        <Suspense fallback={null}>
+          <Elsewhere country={f.country} tech={f.tech} />
+        </Suspense>
+      )}
     </>
+  );
+}
+
+const ELSEWHERE_SHOWN = 12;
+
+/** Big sponsors whose roles live only on their own careers sites, so the list above can't include them. */
+async function Elsewhere({ country, tech }: { country: string; tech: JobFilters["tech"] }) {
+  const sites = await api.jobsElsewhere(country, tech).catch(() => []);
+  if (!sites.length) return null;
+  const shown = sites.slice(0, ELSEWHERE_SHOWN);
+  const rest = sites.slice(ELSEWHERE_SHOWN);
+  return (
+    <section aria-labelledby="elsewhere-heading" className="mt-16">
+      <h2 id="elsewhere-heading" className="font-serif text-3xl tracking-tight text-fg sm:text-4xl">
+        Hiring on their own careers sites
+      </h2>
+      <p className="mt-2 max-w-2xl text-sm text-muted">
+        These companies can sponsor{country ? ` in ${countryInText(country)}` : ""}, but list roles only on their own
+        sites, which we don’t read. Biggest US sponsors first.
+      </p>
+      <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {shown.map((c) => (
+          <CareersCard key={c.id} site={c} />
+        ))}
+      </ul>
+      {rest.length > 0 && (
+        <details className="group mt-3">
+          <summary className="cursor-pointer list-none text-sm font-medium text-accent [&::-webkit-details-marker]:hidden">
+            {rest.length} more
+          </summary>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {rest.map((c) => (
+              <CareersCard key={c.id} site={c} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function CareersCard({ site: c }: { site: CareersSite }) {
+  return (
+    <li className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3">
+      <div className="min-w-0">
+        <Link href={companyHref(c.id, c.name)} className="block truncate font-medium text-fg underline-offset-4 hover:underline">
+          {c.name}
+        </Link>
+        <p className="mt-0.5 text-xs text-muted">
+          {[segmentShort(c.segment), c.countries.map(countryShort).join(" · "),
+            c.us_hires ? `${formatNumber(c.us_hires)} US hires` : null].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+      <a
+        href={c.careers_url}
+        target="_blank"
+        rel="noopener"
+        className="shrink-0 text-sm font-medium text-accent underline-offset-4 hover:underline"
+      >
+        Careers ↗<span className="sr-only"> at {c.name} (opens in a new tab)</span>
+      </a>
+    </li>
   );
 }
 

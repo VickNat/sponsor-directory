@@ -103,3 +103,17 @@ def test_open_roles_on_company_endpoints(client):
     assert client.get(f"/companies/{stripe}").json()["open_roles"] == 3
     items = client.get("/companies", params={"scope": "notable", "q": "monzo"}).json()["items"]
     assert next(i for i in items if i["name"] == "Monzo")["open_roles"] == 2
+
+
+def test_careers_elsewhere_lists_sponsors_without_a_board(client, session_factory):
+    with session_factory() as s:
+        s.execute(update(CanonicalCompany).where(CanonicalCompany.canonical_name.in_(["Google", "Revolut"]))
+                  .values(sponsor_countries="GB"))
+        s.commit()
+    names = [c["name"] for c in client.get("/jobs/elsewhere").json()]
+    assert "Google" in names and "Revolut" in names
+    assert not {"Stripe", "Monzo", "SpaceX"} & set(names)  # their roles are on /jobs already
+    google = next(c for c in client.get("/jobs/elsewhere").json() if c["name"] == "Google")
+    assert google["careers_url"].startswith("https://") and google["countries"] == ["GB"]
+    assert "Google" not in [c["name"] for c in client.get("/jobs/elsewhere", params={"country": "NL"}).json()]
+    assert [c["name"] for c in client.get("/jobs/elsewhere", params={"segment": "fintech"}).json()] == ["Revolut"]

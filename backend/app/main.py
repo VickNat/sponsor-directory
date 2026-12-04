@@ -20,7 +20,7 @@ from app.db import SessionLocal
 
 CACHEABLE_PATHS = frozenset({
     "/companies", "/companies.csv", "/stats", "/changes", "/sources", "/sectors", "/new-sponsors",
-    "/sitemap/companies", "/jobs",
+    "/sitemap/companies", "/jobs", "/jobs/elsewhere",
 })
 CACHEABLE_PREFIXES = ("/companies/",)  # /companies/{id} and /companies/{id}/trend
 
