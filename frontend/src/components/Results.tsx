@@ -100,7 +100,7 @@ export async function Results({ filters }: { filters: Filters }) {
                     >
                       {c.name}
                     </Link>
-                    <ListBadges lists={c.lists} />
+                    <ListBadges lists={c.lists} segment={c.segment} />
                   </div>
                   {where && <p className="mt-0.5 text-sm text-muted">{where}</p>}
                   {shown.length > 0 && (

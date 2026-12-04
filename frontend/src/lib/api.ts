@@ -22,6 +22,11 @@ export type USVolume = {
   denials_total: number;
 };
 
+/** Tech segments (canonical_companies.tech_segment). */
+export type Segment = "software" | "hardware" | "it_services" | "fintech";
+/** The tech filter: "" = any industry, "tech" = every tech company, or one segment. */
+export type TechFilter = "" | "tech" | Segment;
+
 /** A canonical company: one employer merged across every source. */
 export type CompanySummary = {
   id: number;
@@ -29,6 +34,8 @@ export type CompanySummary = {
   hq_country: string | null;
   hq_region: string | null;
   is_tech: boolean;
+  segment: Segment | null;
+  sector: string | null;
   lists: string[]; // "sp500" | "tech"
   status: "active" | "inactive";
   countries: string[]; // where it can sponsor now
@@ -82,6 +89,7 @@ export type CompanyDetail = {
   hq_country: string | null;
   hq_region: string | null;
   is_tech: boolean;
+  segment: Segment | null;
   sector: string | null;
   ticker: string | null;
   website: string | null;
@@ -120,6 +128,13 @@ export type Source = {
   checked_at: string | null; // last successful fetch
 };
 
+/** Well-known companies that sponsor now, by tech segment and by sector (GET /sectors). */
+export type Sectors = {
+  tech: number;
+  segments: { key: Segment; count: number }[];
+  sectors: { key: string; count: number }[];
+};
+
 export class ApiError extends Error {
   constructor(message: string, readonly status?: number) {
     super(message);
@@ -152,7 +167,8 @@ export type Filters = {
   all: boolean; // every employer, not just well-known companies (a search always covers everyone)
   countries: string[]; // sponsors in all of these
   route: string;
-  tech: boolean;
+  tech: TechFilter;
+  sector: string; // e.g. "Health Care" (well-known companies only)
   sp500: boolean;
   minUs: number; // 0 = any
   sort: Sort;
@@ -168,7 +184,8 @@ export const api = {
       scope: f.q || f.all ? "all" : "notable",
       country: f.countries,
       visa_route: f.route,
-      is_tech: f.tech ? "true" : undefined,
+      segment: f.tech || undefined,
+      sector: f.sector || undefined,
       list: f.sp500 ? "sp500" : undefined,
       min_us_approvals: f.minUs > 0 ? f.minUs : undefined,
       sort: f.sort === "relevance" ? undefined : f.sort,
@@ -185,4 +202,5 @@ export const api = {
   company: cache((id: string) => get<CompanyDetail>(`/companies/${encodeURIComponent(id)}`)),
   stats: cache(() => get<Stats>("/stats")), // shared by header + filters within one request
   sources: () => get<Source[]>("/sources"),
+  sectors: cache(() => get<Sectors>("/sectors")),
 };

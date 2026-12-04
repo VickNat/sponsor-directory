@@ -1,122 +1,173 @@
-name,hq_country,aliases
-Google,US,Alphabet;Google Cloud;DeepMind;DeepMind Technologies
-Meta,US,Meta Platforms;Facebook
-Amazon,US,Amazon.com;Amazon Web Services;AWS;Amazon Development Centre;Amazon Development Center;Amazon Services
-Apple,US,Apple Inc
-Microsoft,US,Microsoft Corporation
-Nvidia,US,Nvidia Corporation
-Netflix,US,
-Uber,US,Uber Technologies
-Airbnb,US,
-Booking.com,NL,Booking Holdings
-Salesforce,US,
-Oracle,US,Oracle Corporation
-IBM,US,International Business Machines
-Intel,US,Intel Corporation
-Cisco,US,Cisco Systems
-Adobe,US,
-Qualcomm,US,
-AMD,US,Advanced Micro Devices
-Broadcom,US,
-PayPal,US,
-Block,US,Square
-Stripe,US,
-Databricks,US,
-OpenAI,US,
-Anthropic,US,
-SpaceX,US,Space Exploration Technologies
-Palantir,US,Palantir Technologies
-Snowflake,US,
-Datadog,US,
-CrowdStrike,US,
-Cloudflare,US,
-MongoDB,US,
-Twilio,US,
-Okta,US,
-Workday,US,
-ServiceNow,US,
-Atlassian,AU,
-Shopify,CA,
-Snap,US,Snap Inc;Snapchat
-Pinterest,US,
-Reddit,US,
-Roblox,US,
-Unity,US,Unity Technologies
-Dropbox,US,
-Coinbase,US,
-Robinhood,US,Robinhood Markets
-DoorDash,US,
-Lyft,US,
-Instacart,US,Maplebear
-Rippling,US,
-Ramp,US,
-Plaid,US,
-Brex,US,
-Figma,US,
-Notion,US,Notion Labs
-Canva,AU,
-Discord,US,
-Epic Games,US,
-Electronic Arts,US,
-Bloomberg,US,Bloomberg LP;Bloomberg Finance
-Zoom,US,Zoom Video Communications
-Zendesk,US,
-Hugging Face,US,
-EPAM,US,EPAM Systems
-Thoughtworks,US,
-Cognizant,US,Cognizant Technology Solutions
-Accenture,IE,
-ByteDance,CN,TikTok
-Samsung,KR,Samsung Electronics
-Sony,JP,
-Infosys,IN,
-Tata Consultancy Services,IN,TCS
-Wipro,IN,
-HCLTech,IN,HCL Technologies
-Tech Mahindra,IN,
-LTIMindtree,IN,Larsen & Toubro Infotech;Mindtree
-Capgemini,FR,
-Atos,FR,
-Mistral AI,FR,
-SAP,DE,
-Zalando,DE,
-Delivery Hero,DE,
-N26,DE,
-Spotify,SE,
-Klarna,SE,
-Ericsson,SE,Telefonaktiebolaget LM Ericsson
-Nokia,FI,
-Supercell,FI,
-Wolt,FI,
-Bolt,EE,Bolt Technology
-Pipedrive,EE,
-ASML,NL,
-Adyen,NL,
-Philips,NL,Koninklijke Philips
-Prosus,NL,
-Just Eat Takeaway,NL,Just Eat;Takeaway.com
-Mollie,NL,
-bunq,NL,
-Picnic,NL,
-Miro,NL,RealtimeBoard
-Elastic,NL,Elasticsearch
-Optiver,NL,
-TomTom,NL,
-Arm,GB,Arm Holdings
-Revolut,GB,
-Monzo,GB,Monzo Bank
-Wise,GB,TransferWise;Wise Payments
-Ocado,GB,Ocado Technology;Ocado Group
-Sage,GB,Sage Group
-Darktrace,GB,
-Deliveroo,GB,Roofoods
-Skyscanner,GB,
-Graphcore,GB,
-Starling Bank,GB,
-Checkout.com,GB,
-GoCardless,GB,
-Trustpilot,DK,
-Pleo,DK,Pleo Technologies
-Netcompany,DK,
-Milestone Systems,DK,
-Templafy,DK,
+name,hq_country,segment,aliases
+Google,US,software,Alphabet;Google Cloud;DeepMind;DeepMind Technologies
+Meta,US,software,Meta Platforms;Facebook
+Amazon,US,software,Amazon.com;Amazon Web Services;AWS;Amazon Development Centre;Amazon Development Center;Amazon Services
+Apple,US,hardware,Apple Inc
+Microsoft,US,software,Microsoft Corporation
+Nvidia,US,hardware,Nvidia Corporation
+Netflix,US,software,
+Uber,US,software,Uber Technologies
+Airbnb,US,software,
+Booking.com,NL,software,Booking Holdings
+Salesforce,US,software,
+Oracle,US,software,Oracle Corporation
+IBM,US,it_services,International Business Machines
+Intel,US,hardware,Intel Corporation
+Cisco,US,hardware,Cisco Systems
+Adobe,US,software,
+Qualcomm,US,hardware,
+AMD,US,hardware,Advanced Micro Devices
+Broadcom,US,hardware,
+PayPal,US,fintech,
+Block,US,fintech,Square
+Stripe,US,fintech,
+Databricks,US,software,
+OpenAI,US,software,
+Anthropic,US,software,
+SpaceX,US,hardware,Space Exploration Technologies
+Palantir,US,software,Palantir Technologies
+Snowflake,US,software,
+Datadog,US,software,
+CrowdStrike,US,software,
+Cloudflare,US,software,
+MongoDB,US,software,
+Twilio,US,software,
+Okta,US,software,
+Workday,US,software,
+ServiceNow,US,software,
+Atlassian,AU,software,
+Shopify,CA,software,
+Snap,US,software,Snap Inc;Snapchat
+Pinterest,US,software,
+Reddit,US,software,
+Roblox,US,software,
+Unity,US,software,Unity Technologies
+Dropbox,US,software,
+Coinbase,US,fintech,
+Robinhood,US,fintech,Robinhood Markets
+DoorDash,US,software,
+Lyft,US,software,
+Instacart,US,software,Maplebear
+Rippling,US,software,
+Ramp,US,fintech,
+Plaid,US,fintech,
+Brex,US,fintech,
+Figma,US,software,
+Notion,US,software,Notion Labs
+Canva,AU,software,
+Discord,US,software,
+Epic Games,US,software,
+Electronic Arts,US,software,
+Bloomberg,US,software,Bloomberg LP;Bloomberg Finance
+Zoom,US,software,Zoom Video Communications
+Zendesk,US,software,
+Hugging Face,US,software,
+EPAM,US,it_services,EPAM Systems
+Thoughtworks,US,it_services,
+Cognizant,US,it_services,Cognizant Technology Solutions
+Accenture,IE,it_services,
+ByteDance,CN,software,TikTok
+Samsung,KR,hardware,Samsung Electronics
+Sony,JP,hardware,
+Infosys,IN,it_services,
+Tata Consultancy Services,IN,it_services,TCS
+Wipro,IN,it_services,
+HCLTech,IN,it_services,HCL Technologies
+Tech Mahindra,IN,it_services,
+LTIMindtree,IN,it_services,Larsen & Toubro Infotech;Mindtree
+Capgemini,FR,it_services,
+Atos,FR,it_services,
+Mistral AI,FR,software,
+SAP,DE,software,
+Zalando,DE,software,
+Delivery Hero,DE,software,
+N26,DE,fintech,
+Spotify,SE,software,
+Klarna,SE,fintech,
+Ericsson,SE,hardware,Telefonaktiebolaget LM Ericsson
+Nokia,FI,hardware,
+Supercell,FI,software,
+Wolt,FI,software,
+Bolt,EE,software,Bolt Technology
+Pipedrive,EE,software,
+ASML,NL,hardware,
+Adyen,NL,fintech,
+Philips,NL,hardware,Koninklijke Philips
+Prosus,NL,software,
+Just Eat Takeaway,NL,software,Just Eat;Takeaway.com
+Mollie,NL,fintech,
+bunq,NL,fintech,
+Picnic,NL,software,
+Miro,NL,software,RealtimeBoard
+Elastic,NL,software,Elasticsearch
+Optiver,NL,fintech,
+TomTom,NL,software,
+Arm,GB,hardware,Arm Holdings
+Revolut,GB,fintech,
+Monzo,GB,fintech,Monzo Bank
+Wise,GB,fintech,TransferWise;Wise Payments
+Ocado,GB,software,Ocado Technology;Ocado Group
+Sage,GB,software,Sage Group
+Darktrace,GB,software,
+Deliveroo,GB,software,Roofoods
+Skyscanner,GB,software,
+Graphcore,GB,hardware,
+Starling Bank,GB,fintech,
+Checkout.com,GB,fintech,
+GoCardless,GB,fintech,
+Trustpilot,DK,software,
+Pleo,DK,fintech,Pleo Technologies
+Netcompany,DK,it_services,
+Milestone Systems,DK,software,
+Templafy,DK,software,
+GitLab,US,software,
+Confluent,US,software,
+JetBrains,CZ,software,
+monday.com,IL,software,Monday.com
+Grammarly,US,software,
+Wix,IL,software,Wix.com
+Asana,US,software,
+Zscaler,US,software,
+HubSpot,US,software,
+Docusign,US,software,DocuSign
+Duolingo,US,software,
+Samsara,US,software,
+UiPath,US,software,
+Celonis,DE,software,
+Personio,DE,software,
+Contentful,DE,software,
+King,SE,software,King Digital Entertainment
+Sinch,SE,software,
+GetYourGuide,CH,software,
+Synthesia,GB,software,
+Wayve,GB,software,Wayve Technologies
+ElevenLabs,US,software,
+Cohere,CA,software,
+Scale AI,US,software,
+Perplexity,US,software,Perplexity AI
+Vercel,US,software,
+Supabase,US,software,
+Toast,US,fintech,
+Chime,US,fintech,Chime Financial
+Affirm,US,fintech,
+SoFi,US,fintech,SoFi Technologies
+TrueLayer,GB,fintech,
+Ebury,GB,fintech,Ebury Partners
+Zopa,GB,fintech,Zopa Bank
+OakNorth,GB,fintech,OakNorth Bank
+eToro,IL,fintech,
+Nubank,BR,fintech,Nu Holdings
+Infineon,DE,hardware,Infineon Technologies
+STMicroelectronics,CH,hardware,
+TSMC,TW,hardware,Taiwan Semiconductor Manufacturing
+Raspberry Pi,GB,hardware,
+Nordic Semiconductor,NO,hardware,
+Logitech,CH,hardware,
+Globant,LU,it_services,
+Endava,GB,it_services,
+Kainos,GB,it_services,
+Sopra Steria,FR,it_services,
+NTT Data,JP,it_services,
+Fujitsu,JP,it_services,
+Mphasis,IN,it_services,
+Persistent Systems,IN,it_services,

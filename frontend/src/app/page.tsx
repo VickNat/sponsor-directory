@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
-import { CountryChips, ResultsToolbar } from "@/components/Directory";
+import { CountryChips, ResultsToolbar, TechChips } from "@/components/Directory";
 import { ErrorPanel, Results, ResultsSkeleton } from "@/components/Results";
 import { RouteGlossary } from "@/components/RouteInfo";
 import { SearchBox } from "@/components/SearchBox";
@@ -48,10 +48,12 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
 
 async function HeroControls({ searchParams }: { searchParams: SearchParams }) {
   const filters = parseFilters(await searchParams);
+  const sectors = await api.sectors().catch(() => null);
   return (
     <>
       <SearchBox filters={filters} />
       <CountryChips filters={filters} />
+      <TechChips filters={filters} sectors={sectors} />
     </>
   );
 }
@@ -101,7 +103,9 @@ async function Freshness() {
 
 async function Directory({ searchParams }: { searchParams: SearchParams }) {
   const filters = parseFilters(await searchParams);
-  const [stats, overview, notable] = await Promise.allSettled([api.stats(), api.overview(), api.notableTotal()]);
+  const [stats, overview, notable, sectors] = await Promise.allSettled([
+    api.stats(), api.overview(), api.notableTotal(), api.sectors(),
+  ]);
   if (stats.status === "rejected") {
     const e = stats.reason;
     return <ErrorPanel message={e instanceof ApiError ? e.message : "The API is unavailable."} />;
@@ -111,6 +115,7 @@ async function Directory({ searchParams }: { searchParams: SearchParams }) {
       <ResultsToolbar
         filters={filters}
         stats={stats.value}
+        sectors={sectors.status === "fulfilled" ? sectors.value : null}
         usYear={overview.status === "fulfilled" ? overview.value.us_year : null}
         totals={{
           all: overview.status === "fulfilled" ? overview.value.total : null,

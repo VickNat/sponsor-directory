@@ -70,6 +70,25 @@ def hq_region(location: str) -> str | None:
     return US_STATE_CODES.get(loc.split(",")[-1].strip())
 
 
+# Tech segments: the tech-first filter on the site. Keys are stored in
+# canonical_companies.tech_segment; labels live in the frontend.
+SEGMENTS = ("software", "hardware", "it_services", "fintech")
+GICS_SEGMENTS = {
+    "Application Software": "software", "Systems Software": "software",
+    "Interactive Media & Services": "software", "Interactive Home Entertainment": "software",
+    "Internet Services & Infrastructure": "software",
+    "Semiconductors": "hardware", "Semiconductor Materials & Equipment": "hardware",
+    "Technology Hardware, Storage & Peripherals": "hardware", "Electronic Components": "hardware",
+    "Electronic Equipment & Instruments": "hardware", "Electronic Manufacturing Services": "hardware",
+    "Communications Equipment": "hardware", "Technology Distributors": "hardware",
+    "IT Consulting & Other Services": "it_services", "Data Processing & Outsourced Services": "it_services",
+    "Transaction & Payment Processing Services": "fintech",
+}
+# Sector for curated companies outside the S&P 500 (which have no GICS sector of their own).
+SEGMENT_SECTOR = {"software": "Information Technology", "hardware": "Information Technology",
+                  "it_services": "Information Technology", "fintech": "Financials"}
+
+
 @dataclass
 class SeedCompany:
     name: str
@@ -79,6 +98,7 @@ class SeedCompany:
     hq_region: str | None = None
     is_tech: bool = False
     sector: str | None = None
+    segment: str | None = None  # one of SEGMENTS, for tech companies
     ticker: str | None = None
     from_tech_list: bool = False
 
@@ -99,12 +119,21 @@ def read_sp500(path: Path = SEED_DIR / "sp500.csv") -> list[SeedCompany]:
                     hq_country=hq_country(r["Headquarters Location"]),
                     hq_region=hq_region(r["Headquarters Location"]),
                     is_tech=r["GICS Sector"] == "Information Technology"
-                    or r["GICS Sub-Industry"] in TECH_SUB_INDUSTRIES,
+                    or r["GICS Sub-Industry"] in TECH_SUB_INDUSTRIES
+                    or GICS_SEGMENTS.get(r["GICS Sub-Industry"]) == "fintech",
                     sector=r["GICS Sector"] or None,
+                    segment=GICS_SEGMENTS.get(r["GICS Sub-Industry"]),
                     ticker=r["Symbol"] or None,
                 )
             )
     return out
+
+
+def _segment(value: str | None, name: str) -> str | None:
+    seg = (value or "").strip() or None
+    if seg is not None and seg not in SEGMENTS:
+        raise ValueError(f"tech_companies.csv: {name!r} has unknown segment {seg!r}; use one of {SEGMENTS}")
+    return seg
 
 
 def read_tech(path: Path = SEED_DIR / "tech_companies.csv") -> list[SeedCompany]:
@@ -119,6 +148,7 @@ def read_tech(path: Path = SEED_DIR / "tech_companies.csv") -> list[SeedCompany]
                     lists={"tech"},
                     hq_country=(r.get("hq_country") or "").strip().upper() or None,
                     is_tech=True,
+                    segment=_segment(r.get("segment"), r["name"]),
                     from_tech_list=True,
                 )
             )
@@ -178,7 +208,11 @@ def merge_seeds(entries: list[SeedCompany]) -> tuple[list[SeedCompany], list[lis
             hq_country=lead.hq_country or (sp.hq_country if sp else None),
             hq_region=sp.hq_region if sp and (lead.hq_country or sp.hq_country) == "US" else None,
             is_tech=any(m.is_tech for m in members),
-            sector=sp.sector if sp else None,
+            # The curated segment wins (Amazon is "Broadline Retail" in GICS, software to us).
+            segment=next((m.segment for m in members if m.from_tech_list and m.segment), None)
+            or (sp.segment if sp else None),
+            sector=(sp.sector if sp else None)
+            or SEGMENT_SECTOR.get(next((m.segment for m in members if m.segment), "")),
             ticker=sp.ticker if sp else None,
             from_tech_list=any(m.from_tech_list for m in members),
         )
@@ -226,6 +260,7 @@ def load_seeds(session: Session) -> SeedReport:
         company.hq_region = s.hq_region
         company.is_tech = s.is_tech
         company.sector = s.sector
+        company.tech_segment = s.segment if s.is_tech else None
         company.ticker = s.ticker
         company.updated_at = utcnow()
         session.flush()

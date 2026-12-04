@@ -230,6 +230,8 @@ class CanonicalCompany(Base):
     hq_region: Mapped[str | None] = mapped_column(String(64))  # US: 2-letter state code
     is_tech: Mapped[bool] = mapped_column(Boolean, default=False)
     sector: Mapped[str | None] = mapped_column(String(128))  # e.g. GICS sector for S&P 500
+    # software | hardware | it_services | fintech (app.entities.seeds.SEGMENTS), tech companies only
+    tech_segment: Mapped[str | None] = mapped_column(String(32))
     ticker: Mapped[str | None] = mapped_column(String(16))
     website: Mapped[str | None] = mapped_column(String(1024))
     careers_url: Mapped[str | None] = mapped_column(String(1024))

@@ -147,6 +147,8 @@ class CompanySummary(BaseModel):
     hq_country: str | None
     hq_region: str | None
     is_tech: bool
+    segment: str | None  # tech segment: software | hardware | it_services | fintech
+    sector: str | None
     lists: list[str]  # curated lists it is on: "sp500", "tech"
     status: str  # active: can sponsor somewhere now; inactive: no current sponsorship signal
     countries: list[str]  # where it can sponsor now (ISO codes)
@@ -216,6 +218,7 @@ class CompanyDetail(BaseModel):
     hq_country: str | None
     hq_region: str | None
     is_tech: bool
+    segment: str | None
     sector: str | None
     ticker: str | None
     website: str | None
@@ -241,3 +244,16 @@ class TrendOut(BaseModel):
     source_url: str
     years: list[USVolume]  # oldest first; empty when there is no US data
     by_petitioner: list[PetitionerTrend] | None  # with ?by=petitioner
+
+
+class SectorCount(BaseModel):
+    key: str
+    count: int
+
+
+class SectorsOut(BaseModel):
+    """Well-known companies that sponsor now, by tech segment and by sector (GET /sectors)."""
+
+    tech: int
+    segments: list[SectorCount]  # in fixed order: software, hardware, it_services, fintech
+    sectors: list[SectorCount]  # largest first

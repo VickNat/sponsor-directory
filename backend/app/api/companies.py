@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.api import schemas
 from app.api.deps import SessionDep, parse_country
 from app.entities.mapping import signal_source
+from app.entities.seeds import SEGMENTS
 from app.models import (
     CanonicalCompany,
     Company,
@@ -141,6 +142,13 @@ def list_companies(
         Query(description="ISO code(s) where the company can sponsor now; repeat for all of them"),
     ] = None,
     is_tech: bool | None = None,
+    segment: Annotated[
+        Literal["tech", "software", "hardware", "it_services", "fintech"] | None,
+        Query(description="tech: every tech company; or one tech segment"),
+    ] = None,
+    sector: Annotated[
+        str | None, Query(max_length=64, description="Exact sector, e.g. 'Health Care' (well-known companies)")
+    ] = None,
     list_: Annotated[
         Literal["sp500", "tech"] | None, Query(alias="list", description="Curated list membership")
     ] = None,
@@ -187,6 +195,12 @@ def list_companies(
         conds.append(CanonicalCompany.seed_key.is_not(None))
     if is_tech is not None:
         conds.append(CanonicalCompany.is_tech.is_(is_tech))
+    if segment == "tech":
+        conds.append(CanonicalCompany.is_tech.is_(True))
+    elif segment is not None:
+        conds.append(CanonicalCompany.tech_segment == segment)
+    if sector:
+        conds.append(CanonicalCompany.sector == sector)
     if list_ is not None:
         conds.append(CanonicalCompany.id.in_(
             select(CompanyList.company_id).where(CompanyList.list_key == list_)
@@ -250,7 +264,8 @@ def list_companies(
         countries_now = _countries(c)
         items.append(schemas.CompanySummary(
             id=c.id, name=c.canonical_name, hq_country=c.hq_country, hq_region=c.hq_region,
-            is_tech=c.is_tech, lists=lists[c.id], status="active" if countries_now else "inactive",
+            is_tech=c.is_tech, segment=c.tech_segment, sector=c.sector, lists=lists[c.id],
+            status="active" if countries_now else "inactive",
             countries=countries_now, locations=_locations(sigs), routes=_routes(sigs),
             us=_us_volume(us_signal) if us_signal is not None else None,
         ))
@@ -353,7 +368,7 @@ def get_company(company_id: int, session: SessionDep):
     countries_now = _countries(c)
     return schemas.CompanyDetail(
         id=c.id, name=c.canonical_name, hq_country=c.hq_country, hq_region=c.hq_region,
-        is_tech=c.is_tech, sector=c.sector, ticker=c.ticker, website=c.website,
+        is_tech=c.is_tech, segment=c.tech_segment, sector=c.sector, ticker=c.ticker, website=c.website,
         careers_url=c.careers_url, lists=_lists_of(session, [c.id])[c.id], aliases=aliases,
         status="active" if countries_now else "inactive", countries=_presence(signals), us=us,
         records=records, records_total=records_total,
@@ -408,4 +423,27 @@ def company_trend(
     return schemas.TrendOut(
         company_id=company_id, name=name, source=US_SOURCE, source_url=HUB_URL, years=years,
         by_petitioner=by_petitioner,
+    )
+
+
+# -- GET /sectors --------------------------------------------------------------------------------
+
+
+@router.get("/sectors", response_model=schemas.SectorsOut)
+def sectors(session: SessionDep):
+    """How many well-known companies that sponsor now are in each tech segment and sector."""
+    base = [CanonicalCompany.seed_key.is_not(None), CanonicalCompany.sponsor_countries != ""]
+    tech = session.scalar(select(func.count()).select_from(CanonicalCompany)
+                          .where(*base, CanonicalCompany.is_tech.is_(True))) or 0
+    segs = dict(session.execute(
+        select(CanonicalCompany.tech_segment, func.count()).where(
+            *base, CanonicalCompany.is_tech.is_(True), CanonicalCompany.tech_segment.is_not(None))
+        .group_by(CanonicalCompany.tech_segment)).all())
+    secs = session.execute(
+        select(CanonicalCompany.sector, func.count()).where(*base, CanonicalCompany.sector.is_not(None))
+        .group_by(CanonicalCompany.sector).order_by(func.count().desc(), CanonicalCompany.sector)).all()
+    return schemas.SectorsOut(
+        tech=tech,
+        segments=[schemas.SectorCount(key=k, count=segs.get(k, 0)) for k in SEGMENTS],
+        sectors=[schemas.SectorCount(key=name, count=n) for name, n in secs],
     )

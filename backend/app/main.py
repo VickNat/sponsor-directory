@@ -18,7 +18,7 @@ from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db import SessionLocal
 
-CACHEABLE_PATHS = frozenset({"/companies", "/stats", "/changes", "/sources"})
+CACHEABLE_PATHS = frozenset({"/companies", "/stats", "/changes", "/sources", "/sectors"})
 CACHEABLE_PREFIXES = ("/companies/",)  # /companies/{id} and /companies/{id}/trend
 
 DESCRIPTION = (

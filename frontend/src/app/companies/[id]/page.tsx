@@ -81,7 +81,7 @@ async function Company({ id }: { id: string }) {
   return (
     <article>
       <header>
-        <ListBadges lists={c.lists} />
+        <ListBadges lists={c.lists} segment={c.segment} />
         <h1 className="mt-3 break-words font-serif text-5xl leading-[1.02] tracking-tight text-fg sm:text-7xl">{c.name}</h1>
         {facts.length > 0 && <p className="mt-4 text-muted">{facts.join(" · ")}</p>}
         {c.aliases.length > 0 && <p className="mt-1 text-sm text-muted">Also known as {c.aliases.join(", ")}</p>}

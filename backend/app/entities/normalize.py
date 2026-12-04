@@ -155,7 +155,8 @@ AMBIGUOUS_SINGLE = {
     "ramp", "plaid", "snowflake", "zoom", "box", "elastic", "picnic", "square", "unity", "sky",
     "three", "miro", "slack", "chime", "intel", "spark", "atlas", "nova", "apex", "pioneer",
     "booking", "philips", "mollie", "epic", "canva", "lyft", "uber", "reddit", "brex", "wolt",
-    "adobe", "sony", "zalando",
+    "adobe", "sony", "zalando", "king", "toast", "affirm", "asana", "cohere", "samsara",
+    "chime", "sinch", "contentful",
 }
 
 AUTO, REVIEW = "auto", "review"

@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useRef, useTransition } from "react";
 
-import type { Filters, Sort, Stats } from "@/lib/api";
-import { COUNTRIES, countryName, filtersToQuery, formatNumber, MIN_US_OPTIONS } from "@/lib/format";
+import type { Filters, Sectors, Sort, Stats, TechFilter } from "@/lib/api";
+import { COUNTRIES, countryName, filtersToQuery, formatNumber, MIN_US_OPTIONS, SEGMENTS, segmentLabel } from "@/lib/format";
 import { routeInfo } from "@/lib/routes";
 
 /** URL-driven filters: every change replaces the query string (shareable, back-button friendly). */
@@ -56,6 +56,42 @@ export function CountryChips({ filters }: { filters: Filters }) {
   );
 }
 
+// -- hero: which kind of company? (tech first) ----------------------------------------------------------
+
+export function TechChips({ filters, sectors }: { filters: Filters; sectors: Sectors | null }) {
+  const { go, pending } = useFilterNav(filters);
+  const count = (key: TechFilter) =>
+    key === "tech" ? sectors?.tech : sectors?.segments.find((s) => s.key === key)?.count;
+  const options: { key: TechFilter; label: string }[] = [
+    { key: "tech", label: "All tech" },
+    ...SEGMENTS.map((s) => ({ key: s.key as TechFilter, label: s.short })),
+  ];
+  return (
+    <fieldset className="flex flex-wrap items-center gap-2" aria-busy={pending}>
+      <legend className="sr-only">Tech companies</legend>
+      {options.map((o) => {
+        const on = filters.tech === o.key;
+        const n = count(o.key);
+        return (
+          <button
+            key={o.key}
+            type="button"
+            aria-pressed={on}
+            // Picking a tech filter shows well-known companies: small register employers have no sector.
+            onClick={() => go({ tech: on ? "" : o.key, all: on ? filters.all : false })}
+            className={`h-9 rounded-full px-3.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
+              on ? "bg-accent font-medium text-accent-fg" : "bg-accent/10 text-fg hover:bg-accent/15"
+            }`}
+          >
+            {o.label}
+            {n !== undefined && <span className="ml-1.5 tabular-nums opacity-70">{formatNumber(n)}</span>}
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
+
 // -- results toolbar ---------------------------------------------------------------------------------
 
 const SORT_LABELS: Record<Sort, string> = {
@@ -67,11 +103,12 @@ const SORT_LABELS: Record<Sort, string> = {
 type ToolbarProps = {
   filters: Filters;
   stats: Stats;
+  sectors: Sectors | null;
   usYear: number | null;
   totals: { all: number | null; notable: number | null };
 };
 
-export function ResultsToolbar({ filters, stats, usYear, totals }: ToolbarProps) {
+export function ResultsToolbar({ filters, stats, sectors, usYear, totals }: ToolbarProps) {
   const { go, pending } = useFilterNav(filters);
   const sheet = useRef<HTMLDialogElement>(null);
   const fy = usYear ? `FY${usYear}` : "latest year";
@@ -79,10 +116,11 @@ export function ResultsToolbar({ filters, stats, usYear, totals }: ToolbarProps)
   const chips: { label: string; clear: Partial<Filters> }[] = [];
   if (filters.q) chips.push({ label: `“${filters.q}”`, clear: { q: "" } });
   if (filters.route) chips.push({ label: filters.route, clear: { route: "" } });
-  if (filters.tech) chips.push({ label: "Tech", clear: { tech: false } });
+  if (filters.tech) chips.push({ label: filters.tech === "tech" ? "Tech" : segmentLabel(filters.tech) ?? "Tech", clear: { tech: "" } });
+  if (filters.sector) chips.push({ label: filters.sector, clear: { sector: "" } });
   if (filters.sp500) chips.push({ label: "S&P 500", clear: { sp500: false } });
   if (filters.minUs) chips.push({ label: `${formatNumber(filters.minUs)}+ US hires`, clear: { minUs: 0 } });
-  const sheetCount = [filters.route, filters.tech, filters.sp500, filters.minUs, filters.sort !== "relevance"].filter(Boolean).length;
+  const sheetCount = [filters.route, filters.sector, filters.sp500, filters.minUs, filters.sort !== "relevance"].filter(Boolean).length;
 
   return (
     <div className="space-y-4">
@@ -152,7 +190,7 @@ export function ResultsToolbar({ filters, stats, usYear, totals }: ToolbarProps)
           <li>
             <button
               type="button"
-              onClick={() => go({ q: "", route: "", tech: false, sp500: false, minUs: 0, sort: "relevance" })}
+              onClick={() => go({ q: "", route: "", tech: "", sector: "", sp500: false, minUs: 0, sort: "relevance" })}
               className="px-2 text-sm text-muted underline-offset-4 hover:text-fg hover:underline"
             >
               Clear all
@@ -161,7 +199,7 @@ export function ResultsToolbar({ filters, stats, usYear, totals }: ToolbarProps)
         </ul>
       )}
 
-      <FiltersSheet ref={sheet} filters={filters} stats={stats} fy={fy} go={go} />
+      <FiltersSheet ref={sheet} filters={filters} stats={stats} sectors={sectors} fy={fy} go={go} />
     </div>
   );
 }
@@ -172,11 +210,12 @@ type SheetProps = {
   ref: React.Ref<HTMLDialogElement>;
   filters: Filters;
   stats: Stats;
+  sectors: Sectors | null;
   fy: string;
   go: (next: Partial<Filters>) => void;
 };
 
-function FiltersSheet({ ref, filters, stats, fy, go }: SheetProps) {
+function FiltersSheet({ ref, filters, stats, sectors, fy, go }: SheetProps) {
   // Register routes, narrowed to the chosen countries when any of them has routes.
   const inScope = filters.countries.filter((c) => stats.by_country.some((s) => s.country === c));
   const counts = new Map<string, number>();
@@ -226,12 +265,37 @@ function FiltersSheet({ ref, filters, stats, fy, go }: SheetProps) {
           {explainer && <p className="mt-2 text-sm leading-relaxed text-muted">{explainer}</p>}
         </Field>
 
-        <Field label="Company lists">
+        <Field label="Tech">
           <Segmented
-            options={[
-              { label: "Tech", on: filters.tech, toggle: () => go({ tech: !filters.tech }) },
-              { label: "S&P 500", on: filters.sp500, toggle: () => go({ sp500: !filters.sp500 }) },
-            ]}
+            options={[{ key: "" as TechFilter, label: "Any" }, { key: "tech" as TechFilter, label: "All tech" },
+              ...SEGMENTS.map((s) => ({ key: s.key as TechFilter, label: s.short }))].map((o) => ({
+              label: o.label,
+              on: filters.tech === o.key,
+              toggle: () => go({ tech: o.key, all: o.key ? false : filters.all }),
+            }))}
+          />
+        </Field>
+
+        <Field label="Other sectors" htmlFor="sector">
+          <select
+            id="sector"
+            value={filters.sector}
+            onChange={(e) => go({ sector: e.target.value, all: e.target.value ? false : filters.all })}
+            className="h-11 w-full rounded-xl border border-border bg-bg px-3 text-base text-fg sm:text-sm"
+          >
+            <option value="">Any sector</option>
+            {(sectors?.sectors ?? []).map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.key} ({formatNumber(s.count)})
+              </option>
+            ))}
+          </select>
+          <p className="mt-2 text-sm leading-relaxed text-muted">Sectors cover well-known companies (the S&amp;P 500 and our tech list).</p>
+        </Field>
+
+        <Field label="Lists">
+          <Segmented
+            options={[{ label: "S&P 500", on: filters.sp500, toggle: () => go({ sp500: !filters.sp500 }) }]}
           />
         </Field>
 
@@ -259,7 +323,7 @@ function FiltersSheet({ ref, filters, stats, fy, go }: SheetProps) {
       <div className="flex items-center justify-between gap-3 border-t border-border px-6 py-4">
         <button
           type="button"
-          onClick={() => go({ route: "", tech: false, sp500: false, minUs: 0, sort: "relevance" })}
+          onClick={() => go({ route: "", tech: "", sector: "", sp500: false, minUs: 0, sort: "relevance" })}
           className="text-sm text-muted underline-offset-4 hover:text-fg hover:underline"
         >
           Reset

@@ -1,4 +1,5 @@
-import { byCountryOrder, countryName, countryShort, LIST_LABELS } from "@/lib/format";
+import type { Segment } from "@/lib/api";
+import { byCountryOrder, countryName, countryShort, LIST_LABELS, segmentShort } from "@/lib/format";
 
 /** "Sponsors in" badges: one quiet pill per country, labelled (never colour alone). */
 export function CountryBadges({ countries: given, size = "sm" }: { countries: string[]; size?: "sm" | "md" }) {
@@ -21,15 +22,18 @@ export function CountryBadges({ countries: given, size = "sm" }: { countries: st
   );
 }
 
-/** Curated-list badges ("S&P 500", "Tech"), quieter than country badges. */
-export function ListBadges({ lists }: { lists: string[] }) {
-  const known = lists.filter((l) => LIST_LABELS[l]);
-  if (!known.length) return null;
+/** Quiet badges for what kind of company it is: its tech segment ("Fintech") and "S&P 500". */
+export function ListBadges({ lists, segment }: { lists: string[]; segment?: Segment | null }) {
+  const labels = [
+    segmentShort(segment) ?? (lists.includes("tech") ? LIST_LABELS.tech : null),
+    lists.includes("sp500") ? LIST_LABELS.sp500 : null,
+  ].filter((l): l is string => Boolean(l));
+  if (!labels.length) return null;
   return (
     <ul className="inline-flex flex-wrap gap-1 align-middle">
-      {known.map((l) => (
+      {labels.map((l) => (
         <li key={l} className="rounded-full bg-accent/10 px-2 text-[11px] font-medium leading-5 text-accent">
-          {LIST_LABELS[l]}
+          {l}
         </li>
       ))}
     </ul>

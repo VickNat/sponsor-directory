@@ -1,4 +1,4 @@
-import type { Filters, Sort } from "./api";
+import type { Filters, Segment, Sort, TechFilter } from "./api";
 
 const regionNames = new Intl.DisplayNames(["en-GB"], { type: "region" });
 
@@ -35,6 +35,21 @@ export const SOURCE_NAMES: Record<string, string> = {
 export const REGISTRATION_LABEL: Record<string, string> = { NL: "KvK", DK: "CVR" };
 
 export const LIST_LABELS: Record<string, string> = { sp500: "S&P 500", tech: "Tech" };
+
+/** Tech segments, in display order. */
+export const SEGMENTS: { key: Segment; label: string; short: string }[] = [
+  { key: "software", label: "Software & internet", short: "Software" },
+  { key: "hardware", label: "Hardware & chips", short: "Hardware" },
+  { key: "it_services", label: "IT services & consulting", short: "IT services" },
+  { key: "fintech", label: "Fintech & payments", short: "Fintech" },
+];
+export const segmentLabel = (s: Segment | null | undefined) => SEGMENTS.find((x) => x.key === s)?.label ?? null;
+export const segmentShort = (s: Segment | null | undefined) => SEGMENTS.find((x) => x.key === s)?.short ?? null;
+
+function parseTech(v: string): TechFilter {
+  if (v === "1" || v === "tech") return "tech"; // ?tech=1 is the original "all tech" link
+  return SEGMENTS.find((s) => s.key === v)?.key ?? "";
+}
 
 /** US new-hire approval thresholds offered by the filter (0 = any). */
 export const MIN_US_OPTIONS = [0, 10, 100, 1000];
@@ -81,7 +96,8 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>):
     all: one(sp.all) === "1",
     countries: COUNTRIES.map((c) => c.code).filter((c) => countries.includes(c)), // stable order
     route: one(sp.route).trim(),
-    tech: one(sp.tech) === "1",
+    tech: parseTech(one(sp.tech)),
+    sector: one(sp.sector).trim().slice(0, 64),
     sp500: one(sp.sp500) === "1",
     minUs: MIN_US_OPTIONS.includes(minUs) ? minUs : 0,
     sort,
@@ -96,7 +112,8 @@ export function filtersToQuery(f: Partial<Filters>): string {
   if (f.all) params.set("all", "1");
   if (f.countries?.length) params.set("country", f.countries.join(","));
   if (f.route) params.set("route", f.route);
-  if (f.tech) params.set("tech", "1");
+  if (f.tech) params.set("tech", f.tech === "tech" ? "1" : f.tech);
+  if (f.sector) params.set("sector", f.sector);
   if (f.sp500) params.set("sp500", "1");
   if (f.minUs) params.set("min_us", String(f.minUs));
   if (f.sort && f.sort !== "relevance") params.set("sort", SORT_PARAM[f.sort]);
