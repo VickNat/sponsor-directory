@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     template: "%s · Landfall",
   },
   description:
-    "Search companies that can sponsor work visas in the UK, the Netherlands, Denmark and the US, from official government data. A sponsor directory, not a job board.",
+    "Search companies that can sponsor work visas in the UK, the Netherlands, Denmark and the US, from official government data, plus open roles from their own job boards.",
   applicationName: "Landfall",
   openGraph: { siteName: "Landfall", type: "website" },
   twitter: { card: "summary_large_image" },

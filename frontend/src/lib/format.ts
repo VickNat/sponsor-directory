@@ -49,7 +49,7 @@ export const SEGMENTS: { key: Segment; label: string; short: string }[] = [
 export const segmentLabel = (s: Segment | null | undefined) => SEGMENTS.find((x) => x.key === s)?.label ?? null;
 export const segmentShort = (s: Segment | null | undefined) => SEGMENTS.find((x) => x.key === s)?.short ?? null;
 
-function parseTech(v: string): TechFilter {
+export function parseTech(v: string): TechFilter {
   if (v === "1" || v === "tech") return "tech"; // ?tech=1 is the original "all tech" link
   return SEGMENTS.find((s) => s.key === v)?.key ?? "";
 }

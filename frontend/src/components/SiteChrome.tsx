@@ -14,6 +14,9 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <BrandLink />
         <nav aria-label="Site" className="flex items-center gap-1">
+          <Link href="/jobs" className={navLink}>
+            Jobs
+          </Link>
           <Link href="/new" className={navLink}>
             New<span className="hidden sm:inline"> sponsors</span>
           </Link>
@@ -35,8 +38,8 @@ export function SiteFooter() {
           <BrandLink />
           <p className="mt-4 max-w-sm leading-relaxed text-muted">
             Companies that can sponsor your work visa, from official government data.{" "}
-            <span className="text-fg">A sponsor directory, not a job board:</span> a listing doesn’t mean a company
-            is hiring.
+            <span className="text-fg">A listing means a company can sponsor, not that it will:</span> open roles
+            come from companies’ own job boards, and each says what its posting says about visas.
           </p>
         </div>
         <div>
@@ -55,6 +58,11 @@ export function SiteFooter() {
         <div>
           <h2 className="text-xs font-medium uppercase tracking-[0.12em] text-muted">Landfall</h2>
           <ul className="mt-4 space-y-2.5">
+            <li>
+              <Link href="/jobs" className="text-fg underline-offset-4 hover:underline">
+                Jobs at sponsors
+              </Link>
+            </li>
             <li>
               <Link href="/new" className="text-fg underline-offset-4 hover:underline">
                 New sponsors

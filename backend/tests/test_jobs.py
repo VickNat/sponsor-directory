@@ -211,6 +211,13 @@ def test_board_removed_from_csv_takes_its_jobs(db, monkeypatch):
     ("Perks: relocation support and visa sponsorship where applicable.\n"
      "We're unable to offer visa sponsorship for this role.", NOT_OFFERED),
     ("We can sponsor visas in the UK.\nIn the US we cannot sponsor visas.", UNCLEAR),
+    # US-persons-only roles can't be sponsored.
+    ("To conform to U.S. Government export regulations, applicant must be a (i) U.S. citizen or national, "
+     "(ii) U.S. lawful, permanent resident.", NOT_OFFERED),
+    ("This position requires obtaining and maintaining a Top Secret Security Clearance.", NOT_OFFERED),
+    ("The successful candidate must be able to submit documentation establishing U.S. Person status.", NOT_OFFERED),
+    ("We hire regardless of race, national origin, citizenship or age.", None),  # EEO boilerplate
+    ("There is no citizenship requirement.", None),
     # Not about visas at all.
     ("Cloudflare complies with export laws without sponsorship for an export license.", None),
     ("Build executive sponsorship across the C-suite.", None),

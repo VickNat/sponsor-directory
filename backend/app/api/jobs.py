@@ -1,0 +1,108 @@
+"""GET /jobs: open roles at sponsoring companies, from their own public job boards (app/jobs).
+
+`sponsorship` picks how strict to be:
+
+- likely (default): the company is licensed to sponsor in the role's country (register or US H-1B
+  data) and the posting doesn't say it won't sponsor. The register is the strong signal; most
+  postings say nothing either way.
+- offered: the posting itself says it sponsors visas.
+- any: every role.
+"""
+
+import math
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Query
+from sqlalchemy import ColumnElement, and_, func, or_, select
+
+from app.api import schemas
+from app.api.deps import SessionDep, parse_country
+from app.jobs.locations import ORDER
+from app.jobs.sponsorship import NOT_OFFERED, OFFERED
+from app.models import CanonicalCompany, Job
+from app.search import escape_like, normalise_term
+
+router = APIRouter(tags=["jobs"])
+Company = CanonicalCompany
+
+
+def _licensed(cc: str) -> ColumnElement[bool]:
+    return and_(Job.countries.like(f"%{cc}%"), Company.sponsor_countries.like(f"%{cc}%"))
+
+
+def job_conditions(
+    *, q: str | None, country: str | None, segment: str | None, company: int | None, sponsorship: str,
+    remote: bool, relocation: bool,
+) -> list[ColumnElement[bool]]:
+    conds: list[ColumnElement[bool]] = []
+    if q:
+        like = f"%{escape_like(q)}%"
+        conds.append(or_(Job.title.ilike(like, escape="\\"), Job.department.ilike(like, escape="\\"),
+                         Company.canonical_name.ilike(like, escape="\\")))
+    if country:
+        conds.append(Job.countries.like(f"%{country}%"))
+    if segment == "tech":
+        conds.append(Company.is_tech.is_(True))
+    elif segment:
+        conds.append(Company.tech_segment == segment)
+    if company is not None:
+        conds.append(Job.company_id == company)
+    if remote:
+        conds.append(Job.workplace == "remote")
+    if relocation:
+        conds.append(Job.relocation.is_(True))
+    if sponsorship == "offered":
+        conds.append(Job.sponsorship == OFFERED)
+    elif sponsorship == "likely":
+        conds.append(or_(Job.sponsorship.is_(None), Job.sponsorship != NOT_OFFERED))
+        conds.append(_licensed(country) if country else or_(*(_licensed(cc) for cc in ORDER)))
+    return conds
+
+
+@router.get("/jobs", response_model=schemas.JobsPage)
+def list_jobs(
+    session: SessionDep,
+    q: Annotated[str | None, Query(max_length=100, description="Title, team or company contains")] = None,
+    country: Annotated[str | None, Query(description="GB, NL, DK or US")] = None,
+    segment: Literal["tech", "software", "hardware", "it_services", "fintech"] | None = None,
+    company: Annotated[int | None, Query(description="One company's roles (its id)")] = None,
+    sponsorship: Literal["likely", "offered", "any"] = "likely",
+    remote: bool = False,
+    relocation: Annotated[bool, Query(description="The posting mentions relocation support")] = False,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 25,
+):
+    """Open roles in the UK, Netherlands, Denmark and US, newest first. Apply on the company's site
+    (`url`); a listing here doesn't promise sponsorship."""
+    cc = parse_country(country)
+    cc = cc if cc in ORDER else None
+    args = dict(q=normalise_term(q), segment=segment, company=company, sponsorship=sponsorship,
+                remote=remote, relocation=relocation)
+    base = select(func.count()).select_from(Job).join(Company, Company.id == Job.company_id)
+
+    conds = job_conditions(country=cc, **args)
+    total = session.scalar(base.where(*conds)) or 0
+    rows = session.execute(
+        select(Job, Company).join(Company, Company.id == Job.company_id).where(*conds)
+        .order_by(Job.posted_at.desc().nulls_last(), Job.id.desc())
+        .limit(page_size).offset((page - 1) * page_size)
+    ).all() if total else []
+    # Per-country counts under every other filter, so the chips can say how many each would show.
+    by_country = {c: session.scalar(base.where(*job_conditions(country=c, **args))) or 0 for c in ORDER}
+
+    items = []
+    for j, c in rows:
+        countries = [x for x in j.countries.split(",") if x]
+        sponsors = set(c.sponsor_countries.split(",")) if c.sponsor_countries else set()
+        salary = (schemas.JobSalary(min=j.salary_min, max=j.salary_max, currency=j.salary_currency,
+                                    interval=j.salary_interval)
+                  if j.salary_min or j.salary_max else None)
+        items.append(schemas.JobOut(
+            id=j.id, title=j.title, department=j.department, location=j.location, countries=countries,
+            workplace=j.workplace, url=j.url, posted_at=j.posted_at, salary=salary,
+            sponsorship=j.sponsorship, sponsorship_note=j.sponsorship_note, relocation=j.relocation,
+            licensed_in=[x for x in countries if x in sponsors],
+            company=schemas.JobCompany(id=c.id, name=c.canonical_name, is_tech=c.is_tech, segment=c.tech_segment),
+        ))
+    return schemas.JobsPage(items=items, total=total, page=page, page_size=page_size,
+                            pages=math.ceil(total / page_size) if total else 0, countries=by_country)

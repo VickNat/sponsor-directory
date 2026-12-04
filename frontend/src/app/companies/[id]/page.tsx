@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { BackLink } from "@/components/BackLink";
+import { JobList } from "@/components/JobList";
 import { CountryBadges, ListBadges } from "@/components/Badges";
 import { ErrorPanel } from "@/components/Results";
 import { RouteChip, RouteGlossary } from "@/components/RouteInfo";
@@ -19,6 +21,7 @@ import {
   SOURCE_NAMES,
   sourceLabel,
 } from "@/lib/format";
+import { jobsHref, parseJobFilters } from "@/lib/jobs";
 import { companyHref, parseCompanySlug } from "@/lib/slug";
 
 type Props = { params: Promise<{ id: string }> };
@@ -144,6 +147,12 @@ async function Company({ id }: { id: string }) {
 
       <KeyFacts sponsorsIn={sponsorsIn} routes={routes.size} entries={c.records_total} us={c.us} />
 
+      {c.open_roles > 0 && (
+        <Suspense fallback={<div className="mt-14 h-64 animate-pulse rounded-2xl border border-border bg-surface" aria-hidden="true" />}>
+          <OpenRoles id={c.id} name={c.name} total={c.open_roles} />
+        </Suspense>
+      )}
+
       {c.status === "inactive" && (
         <p className="mt-6 rounded-2xl border border-dashed border-border px-5 py-4 text-sm leading-relaxed text-muted">
           {c.countries.length
@@ -207,6 +216,30 @@ async function Company({ id }: { id: string }) {
 
       {c.records_total > 0 && <Records records={c.records} total={c.records_total} />}
     </article>
+  );
+}
+
+const ROLES_SHOWN = 6;
+
+/** A few of the company's open roles from its own job board, newest first, and a link to the rest. */
+async function OpenRoles({ id, name, total }: { id: number; name: string; total: number }) {
+  const filters = { ...parseJobFilters({}), company: id, sponsorship: "any" as const };
+  const data = await api.jobs(filters, ROLES_SHOWN).catch(() => null);
+  if (!data?.items.length) return null;
+  return (
+    <Section id="roles" title="Open roles">
+      <p className="-mt-2 mb-5 max-w-2xl text-sm text-muted">
+        From {name}’s own job board, checked daily. Each role says what its posting says about visa sponsorship.
+      </p>
+      <JobList jobs={data.items} showCompany={false} />
+      {total > data.items.length && (
+        <p className="mt-4">
+          <Link href={jobsHref(filters)} className="text-sm font-medium text-accent underline-offset-4 hover:underline">
+            See all {formatNumber(total)} roles →
+          </Link>
+        </p>
+      )}
+    </Section>
   );
 }
 

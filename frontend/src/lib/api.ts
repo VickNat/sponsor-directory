@@ -43,6 +43,7 @@ export type CompanySummary = {
   routes: string[];
   us: USVolume | null; // in the page's us_year
   careers_url: string | null;
+  open_roles: number;
 };
 
 export type CompanyListPage = {
@@ -108,6 +109,7 @@ export type CompanyDetail = {
   } | null;
   records: RegisterRecord[];
   records_total: number;
+  open_roles: number;
 };
 
 type StatusCounts = { active: number; removed: number; total: number };
@@ -167,6 +169,47 @@ export type NewSponsors = {
   others: NewSponsor[];
   others_total: number;
   limit: number;
+};
+
+/** An open role on a company's own public job board (GET /jobs). Apply at `url`. */
+export type Job = {
+  id: number;
+  title: string;
+  department: string | null;
+  location: string;
+  countries: string[];
+  workplace: "onsite" | "hybrid" | "remote" | null;
+  url: string;
+  posted_at: string | null;
+  salary: { min: number | null; max: number | null; currency: string | null; interval: string | null } | null;
+  sponsorship: "offered" | "not_offered" | "unclear" | null; // what the posting says
+  sponsorship_note: string | null; // the sentence that says it
+  relocation: boolean;
+  licensed_in: string[]; // of the role's countries, where the company is licensed to sponsor now
+  company: { id: number; name: string; is_tech: boolean; segment: Segment | null };
+};
+
+export type JobsPage = {
+  items: Job[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+  countries: Record<string, number>;
+};
+
+/** likely: licensed to sponsor there and the posting doesn't say no; offered: the posting says yes. */
+export type JobSponsorship = "likely" | "offered" | "any";
+
+export type JobFilters = {
+  q: string;
+  country: string; // "" = all four
+  tech: TechFilter; // segment
+  sponsorship: JobSponsorship;
+  remote: boolean;
+  relocation: boolean;
+  company: number | null;
+  page: number;
 };
 
 export class ApiError extends Error {
@@ -253,6 +296,18 @@ export const api = {
   stats: cache(() => get<Stats>("/stats")), // shared by header + filters within one request
   sources: () => get<Source[]>("/sources"),
   sectors: cache(() => get<Sectors>("/sectors")),
+  jobs: (f: JobFilters, pageSize = 25) =>
+    get<JobsPage>("/jobs", {
+      q: f.q,
+      country: f.country,
+      segment: f.tech || undefined,
+      company: f.company ?? undefined,
+      sponsorship: f.sponsorship === "likely" ? undefined : f.sponsorship,
+      remote: f.remote ? "true" : undefined,
+      relocation: f.relocation ? "true" : undefined,
+      page: f.page,
+      page_size: pageSize,
+    }),
   sitemapCompanies: () => get<{ id: number; name: string; updated_at: string }[]>("/sitemap/companies"),
   newSponsors: (days: number, country = "", limit = 100) =>
     get<NewSponsors>("/new-sponsors", { days, country, limit }),

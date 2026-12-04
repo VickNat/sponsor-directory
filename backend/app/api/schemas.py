@@ -156,6 +156,7 @@ class CompanySummary(BaseModel):
     routes: list[str]  # current register routes (UK/NL/DK), alphabetical
     us: USVolume | None  # in the page's us_year
     careers_url: str | None  # curated careers landing page (tech companies, big US sponsors)
+    open_roles: int = 0  # roles on its public job board in GB/NL/DK/US (GET /jobs?company=id)
 
 
 class CompanyListPage(BaseModel):
@@ -231,6 +232,7 @@ class CompanyDetail(BaseModel):
     us: USDetail | None
     records: list[RegisterRecordOut]  # active first, capped; see records_total
     records_total: int
+    open_roles: int = 0  # roles on its public job board in GB/NL/DK/US (GET /jobs?company=id)
 
 
 class PetitionerTrend(BaseModel):
@@ -299,3 +301,43 @@ class SitemapCompany(BaseModel):
     id: int
     name: str
     updated_at: datetime
+
+
+class JobSalary(BaseModel):
+    min: int | None
+    max: int | None
+    currency: str | None
+    interval: str | None  # year | month | hour | ...
+
+
+class JobCompany(BaseModel):
+    id: int
+    name: str
+    is_tech: bool
+    segment: str | None
+
+
+class JobOut(BaseModel):
+    id: int
+    title: str
+    department: str | None
+    location: str
+    countries: list[str]  # where the role is (of GB, NL, DK, US)
+    workplace: str | None  # onsite | hybrid | remote
+    url: str  # the posting on the company's own board: apply there
+    posted_at: datetime | None
+    salary: JobSalary | None
+    sponsorship: str | None  # what the posting says: offered | not_offered | unclear | None (silent)
+    sponsorship_note: str | None  # the sentence that says it
+    relocation: bool
+    licensed_in: list[str]  # of the role's countries, where the company is licensed to sponsor now
+    company: JobCompany
+
+
+class JobsPage(BaseModel):
+    items: list[JobOut]
+    total: int
+    page: int
+    page_size: int
+    pages: int
+    countries: dict[str, int]  # matches per country under the other filters (for the country chips)

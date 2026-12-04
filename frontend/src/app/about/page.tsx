@@ -28,8 +28,15 @@ export default function AboutPage() {
       <Section title="What a listing means">
         <p>
           A company is listed when a government register says it may sponsor work visas, or when USCIS approved H-1B
-          petitions it filed. <strong className="font-medium text-fg">It doesn’t mean the company is hiring</strong>,
-          and Landfall is not a job board. Use it to find employers worth applying to, then check their careers pages.
+          petitions it filed. <strong className="font-medium text-fg">It doesn’t mean the company is hiring</strong>, or
+          that it will sponsor every role. Use it to find employers worth applying to.
+        </p>
+        <p>
+          <Link href="/jobs" className="font-medium text-fg underline-offset-4 hover:underline">Jobs</Link> lists open
+          roles at sponsoring tech companies, read once a day from the public job boards they publish on Greenhouse,
+          Ashby and Lever. Each role links to the company’s own posting, and shows what that posting says about visa
+          sponsorship, quoted. Roles marked “Can sponsor” are at companies licensed to sponsor in that country whose
+          posting doesn’t say no; most postings don’t mention sponsorship at all, so ask the employer.
         </p>
         <p>
           Registers change. Always confirm a company’s status with the official source before you rely on it.

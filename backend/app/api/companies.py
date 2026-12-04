@@ -28,6 +28,7 @@ from app.models import (
     CompanyAlias,
     CompanyList,
     CompanySourceLink,
+    Job,
     Licence,
     SponsorshipSignal,
     Status,
@@ -112,6 +113,16 @@ def _lists_of(session: Session, ids: list[int]) -> dict[int, list[str]]:
             .order_by(CompanyList.list_key)
         ):
             out[cid].append(key)
+    return out
+
+
+def _open_roles(session: Session, ids: list[int], chunk: int = 1000) -> dict[int, int]:
+    out: dict[int, int] = {}
+    for i in range(0, len(ids), chunk):
+        out.update(session.execute(
+            select(Job.company_id, func.count()).where(Job.company_id.in_(ids[i:i + chunk]))
+            .group_by(Job.company_id)
+        ).all())
     return out
 
 
@@ -287,6 +298,7 @@ def _summaries(session: Session, companies: list[CanonicalCompany], year: int | 
     lists: dict[int, list[str]] = defaultdict(list)
     for i in range(0, len(ids), chunk):
         lists.update(_lists_of(session, ids[i:i + chunk]))
+    roles = _open_roles(session, ids, chunk)
 
     items = []
     for c in companies:
@@ -299,7 +311,7 @@ def _summaries(session: Session, companies: list[CanonicalCompany], year: int | 
             status="active" if countries_now else "inactive",
             countries=countries_now, locations=_locations(sigs), routes=_routes(sigs),
             us=_us_volume(us_signal) if us_signal is not None else None,
-            careers_url=c.careers_url,
+            careers_url=c.careers_url, open_roles=roles.get(c.id, 0),
         ))
     return items
 
@@ -464,7 +476,7 @@ def get_company(company_id: int, session: SessionDep):
         is_tech=c.is_tech, segment=c.tech_segment, sector=c.sector, ticker=c.ticker, website=c.website,
         careers_url=c.careers_url, lists=_lists_of(session, [c.id])[c.id], aliases=aliases,
         status="active" if countries_now else "inactive", countries=_presence(signals), us=us,
-        records=records, records_total=records_total,
+        records=records, records_total=records_total, open_roles=_open_roles(session, [c.id]).get(c.id, 0),
     )
 
 

@@ -51,7 +51,13 @@ _NEGATIVE = re.compile(
     r"|\bnot\s+(be\s+)?eligible\s+for\s+(visa\s+)?sponsorship"
     r"|\bmust\s+(already\s+)?(have|hold|possess)\s+(the\s+|a\s+|an\s+|full\s+|valid\s+|existing\s+)*"
     r"(right|authori[sz]ation|eligibility|permission)\s+to\s+work"
-    r"|\b(existing|valid\s+and\s+current|valid|current|full)\s+right\s+to\s+work\b)",
+    r"|\b(existing|valid\s+and\s+current|valid|current|full)\s+right\s+to\s+work\b"
+    # US-persons-only roles (ITAR/export rules, government work) can't be sponsored at all.
+    r"|\bmust\s+be\s+(a\s+)?(\(i\)\s+)?u\.?s\.?\s+(citizen|person|national)"
+    r"|\bu\.?s\.?\s+person\s+status"
+    r"|\bu\.?s\.?\s+citizenship\s+(is\s+)?required"
+    r"|\btop\s+secret\s+(security\s+)?clearance"
+    r"|\b(active|obtain|hold)\b[^.!?\n]{0,40}\bu\.?s\.?\s+(government\s+)?security\s+clearance)",
     re.I,
 )
 _POSITIVE = re.compile(

@@ -4,6 +4,7 @@ import { CountryBadges, ListBadges } from "@/components/Badges";
 import { RouteChip } from "@/components/RouteInfo";
 import { ApiError, api, MAX_EXPORT, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
 import { countryName, filtersToQuery, formatNumber } from "@/lib/format";
+import { jobsHref } from "@/lib/jobs";
 import { companyHref } from "@/lib/slug";
 
 const MAX_ROUTES = 2;
@@ -117,7 +118,7 @@ export async function Results({ filters }: { filters: Filters }) {
                     </Link>
                     <ListBadges lists={c.lists} segment={c.segment} />
                   </div>
-                  {(where || c.careers_url) && (
+                  {(where || c.careers_url || c.open_roles > 0) && (
                     <p className="mt-0.5 text-sm text-muted">
                       {where}
                       {where && c.careers_url && <span aria-hidden="true"> · </span>}
@@ -132,6 +133,18 @@ export async function Results({ filters }: { filters: Filters }) {
                           Careers<span aria-hidden="true"> ↗</span>
                           <span className="sr-only"> at {c.name} (opens in a new tab)</span>
                         </a>
+                      )}
+                      {c.open_roles > 0 && (
+                        <>
+                          {(where || c.careers_url) && <span aria-hidden="true"> · </span>}
+                          <Link
+                            href={jobsHref({ company: c.id, sponsorship: "any" })}
+                            className="relative z-10 font-medium text-accent underline-offset-4 hover:underline"
+                          >
+                            {formatNumber(c.open_roles)} open {c.open_roles === 1 ? "role" : "roles"}
+                            <span className="sr-only"> at {c.name}</span>
+                          </Link>
+                        </>
                       )}
                     </p>
                   )}
