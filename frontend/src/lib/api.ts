@@ -177,13 +177,18 @@ export class ApiError extends Error {
 
 type Params = Record<string, string | number | string[] | undefined>;
 
-async function get<T>(path: string, params: Params = {}): Promise<T> {
+function apiUrl(path: string, params: Params = {}): URL {
   const url = new URL(API_URL + path);
   for (const [k, v] of Object.entries(params)) {
     for (const one of Array.isArray(v) ? v : [v]) {
       if (one !== undefined && one !== "") url.searchParams.append(k, String(one));
     }
   }
+  return url;
+}
+
+async function get<T>(path: string, params: Params = {}): Promise<T> {
+  const url = apiUrl(path, params);
   let res: Response;
   try {
     res = await fetch(url, { cache: "no-store" });
@@ -211,21 +216,32 @@ export type Filters = {
 
 export const PAGE_SIZE = 25;
 
+/** Most rows the CSV export returns (the API's cap). */
+export const MAX_EXPORT = 10_000;
+
+/** The directory filters as API query parameters (shared by the list and the CSV export). */
+function companyParams(f: Filters): Params {
+  return {
+    q: f.q,
+    scope: f.q || f.all ? "all" : "notable",
+    country: f.countries,
+    visa_route: f.route,
+    segment: f.tech || undefined,
+    sector: f.sector || undefined,
+    list: f.sp500 ? "sp500" : undefined,
+    min_us_approvals: f.minUs > 0 ? f.minUs : undefined,
+    sort: f.sort === "relevance" ? undefined : f.sort,
+  };
+}
+
+/** The filtered list as CSV, straight from the API (fetch it server-side; see app/export.csv). */
+export async function fetchCompaniesCsv(f: Filters): Promise<Response> {
+  return fetch(apiUrl("/companies.csv", companyParams(f)), { cache: "no-store" });
+}
+
 export const api = {
   companies: (f: Filters) =>
-    get<CompanyListPage>("/companies", {
-      q: f.q,
-      scope: f.q || f.all ? "all" : "notable",
-      country: f.countries,
-      visa_route: f.route,
-      segment: f.tech || undefined,
-      sector: f.sector || undefined,
-      list: f.sp500 ? "sp500" : undefined,
-      min_us_approvals: f.minUs > 0 ? f.minUs : undefined,
-      sort: f.sort === "relevance" ? undefined : f.sort,
-      page: f.page,
-      page_size: PAGE_SIZE,
-    }),
+    get<CompanyListPage>("/companies", { ...companyParams(f), page: f.page, page_size: PAGE_SIZE }),
   // How many companies can sponsor somewhere now, all employers and well-known ones, plus the
   // latest US fiscal year (us_year). Two tiny requests, shared within a render.
   overview: cache(() => get<CompanyListPage>("/companies", { page_size: 1 })),

@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { CountryBadges, ListBadges } from "@/components/Badges";
 import { RouteChip } from "@/components/RouteInfo";
-import { ApiError, api, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
+import { ApiError, api, MAX_EXPORT, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
 import { countryName, filtersToQuery, formatNumber } from "@/lib/format";
 
 const MAX_ROUTES = 2;
@@ -60,19 +60,33 @@ export async function Results({ filters }: { filters: Filters }) {
 
   return (
     <section aria-labelledby="results-heading">
-      <h2 id="results-heading" className="mb-3 text-sm text-muted">
-        {data.items.length > 0 ? (
-          <>
-            <span className="tabular-nums text-fg">
-              {formatNumber(first)}–{formatNumber(last)}
-            </span>{" "}
-            of <span className="tabular-nums text-fg">{formatNumber(data.total)}</span>{" "}
-            {data.total === 1 ? "company" : "companies"}
-          </>
-        ) : (
-          <>No results on this page.</>
-        )}
-      </h2>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="results-heading" className="text-sm text-muted">
+          {data.items.length > 0 ? (
+            <>
+              <span className="tabular-nums text-fg">
+                {formatNumber(first)}–{formatNumber(last)}
+              </span>{" "}
+              of <span className="tabular-nums text-fg">{formatNumber(data.total)}</span>{" "}
+              {data.total === 1 ? "company" : "companies"}
+            </>
+          ) : (
+            <>No results on this page.</>
+          )}
+        </h2>
+        {/* A plain download, not a client navigation: the route handler answers with a file. */}
+        <a
+          href={"/export.csv" + filtersToQuery({ ...filters, page: 1 })}
+          download
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-accent underline-offset-4 hover:underline"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" />
+          </svg>
+          Download CSV
+          {data.total > MAX_EXPORT && <span className="font-normal text-muted"> (first {formatNumber(MAX_EXPORT)})</span>}
+        </a>
+      </div>
 
       <div className="overflow-hidden rounded-2xl border border-border bg-surface">
         <div

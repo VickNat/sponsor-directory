@@ -7,12 +7,15 @@ of a second index. Seed companies are few (~600), so their names, aliases and US
 are matched with a plain substring scan.
 """
 
+import csv
+import io
 import math
 from collections import defaultdict
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import ColumnElement, case, false, func, select, union
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import ColumnElement, Select, case, false, func, select, union
 from sqlalchemy.orm import Session
 
 from app.api import schemas
@@ -129,9 +132,26 @@ def _locations(signals: list[Signal]) -> list[str]:
 # -- GET /companies ------------------------------------------------------------------------------
 
 
-@router.get("/companies", response_model=schemas.CompanyListPage)
-def list_companies(
-    session: SessionDep,
+@dataclass
+class ListQuery:
+    """The directory filters and sort, shared by GET /companies and GET /companies.csv."""
+
+    q: str | None
+    countries: list[str]
+    is_tech: bool | None
+    segment: str | None
+    sector: str | None
+    list_: str | None
+    min_us_approvals: int | None
+    us_year: int | None
+    location: str | None
+    visa_route: str | None
+    status: str
+    scope: str
+    sort: str
+
+
+def list_query(
     q: Annotated[
         str | None,
         Query(max_length=100, description="Name search (substring): company, alias, register or "
@@ -177,58 +197,60 @@ def list_companies(
         Query(description="relevance: names starting with q first, then curated-list companies, "
                           "then name. us_approvals: most US new-employment approvals first."),
     ] = "relevance",
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
-):
-    """Companies that can sponsor work visas, merged across countries. Not a job board."""
-    dialect = session.get_bind().dialect.name
-    q = normalise_term(q)
+) -> ListQuery:
     countries = [cc for c in country or [] if (cc := parse_country(c)) is not None]
-    year = us_year if us_year is not None else latest_us_year(session)
+    return ListQuery(normalise_term(q), countries, is_tech, segment, sector, list_, min_us_approvals,
+                     us_year, location, visa_route, status, scope, sort)
+
+
+ListQueryDep = Annotated[ListQuery, Depends(list_query)]
+
+
+def _filtered(session: Session, f: ListQuery) -> tuple[Select, list[ColumnElement[bool]], int | None]:
+    """The sorted company query for `f`, its WHERE conditions (for counting) and the US year."""
+    dialect = session.get_bind().dialect.name
+    q = f.q
+    year = f.us_year if f.us_year is not None else latest_us_year(session)
 
     conds: list[ColumnElement[bool]] = []
     if q:
         conds.append(CanonicalCompany.id.in_(_name_matches(dialect, q)))
-    for cc in dict.fromkeys(countries):  # validated 2-letter codes, so no LIKE escaping needed
+    for cc in dict.fromkeys(f.countries):  # validated 2-letter codes, so no LIKE escaping needed
         conds.append(CanonicalCompany.sponsor_countries.like(f"%{cc}%"))
-    if scope == "notable":
+    if f.scope == "notable":
         conds.append(CanonicalCompany.seed_key.is_not(None))
-    if is_tech is not None:
-        conds.append(CanonicalCompany.is_tech.is_(is_tech))
-    if segment == "tech":
+    if f.is_tech is not None:
+        conds.append(CanonicalCompany.is_tech.is_(f.is_tech))
+    if f.segment == "tech":
         conds.append(CanonicalCompany.is_tech.is_(True))
-    elif segment is not None:
-        conds.append(CanonicalCompany.tech_segment == segment)
-    if sector:
-        conds.append(CanonicalCompany.sector == sector)
-    if list_ is not None:
+    elif f.segment is not None:
+        conds.append(CanonicalCompany.tech_segment == f.segment)
+    if f.sector:
+        conds.append(CanonicalCompany.sector == f.sector)
+    if f.list_ is not None:
         conds.append(CanonicalCompany.id.in_(
-            select(CompanyList.company_id).where(CompanyList.list_key == list_)
+            select(CompanyList.company_id).where(CompanyList.list_key == f.list_)
         ))
-    if min_us_approvals is not None:
+    if f.min_us_approvals is not None:
         conds.append(
             CanonicalCompany.id.in_(
                 select(Signal.company_id).where(
                     Signal.country == "US", Signal.source == US_SOURCE, Signal.year == year,
-                    Signal.approvals_new >= min_us_approvals,
+                    Signal.approvals_new >= f.min_us_approvals,
                 )
             )
             if year is not None else false()
         )
-    if (records := _record_matches(dialect, location, visa_route, status == "active")) is not None:
+    if (records := _record_matches(dialect, f.location, f.visa_route, f.status == "active")) is not None:
         conds.append(CanonicalCompany.id.in_(records))
-    if status == "active":
+    if f.status == "active":
         conds.append(CanonicalCompany.sponsor_countries != "")
-    elif status == "inactive":
+    elif f.status == "inactive":
         conds.append(CanonicalCompany.sponsor_countries == "")
-
-    # A separate count, not a window count over the page query: the window would stop the database
-    # from keeping only the top `page_size` rows while sorting, which is slower for broad filters.
-    total = session.scalar(select(func.count()).select_from(CanonicalCompany).where(*conds)) or 0
 
     stmt = select(CanonicalCompany).where(*conds)
     by_name = [CanonicalCompany.name_key, CanonicalCompany.id]
-    if sort == "us_approvals":
+    if f.sort == "us_approvals":
         us = (
             select(Signal.company_id, Signal.approvals_new)
             .where(Signal.country == "US", Signal.source == US_SOURCE, Signal.year == year)
@@ -236,7 +258,7 @@ def list_companies(
         )
         stmt = stmt.outerjoin(us, us.c.company_id == CanonicalCompany.id)
         order = [func.coalesce(us.c.approvals_new, -1).desc(), *by_name]
-    elif sort == "name":
+    elif f.sort == "name":
         order = by_name
     else:
         seeded_first = case((CanonicalCompany.seed_key.is_(None), 1), else_=0)
@@ -246,16 +268,25 @@ def list_companies(
                 f"{escape_like(q.lower())}%", escape="\\"
             )
             order.insert(0, case((starts, 0), else_=1))
-    companies = session.scalars(
-        stmt.order_by(*order).limit(page_size).offset((page - 1) * page_size)
-    ).all() if total else []
+    return stmt.order_by(*order), conds, year
 
+
+def _count(session: Session, conds: list[ColumnElement[bool]]) -> int:
+    # A separate count, not a window count over the page query: the window would stop the database
+    # from keeping only the top rows while sorting, which is slower for broad filters.
+    return session.scalar(select(func.count()).select_from(CanonicalCompany).where(*conds)) or 0
+
+
+def _summaries(session: Session, companies: list[CanonicalCompany], year: int | None,
+               chunk: int = 1000) -> list[schemas.CompanySummary]:
     ids = [c.id for c in companies]
     signals: dict[int, list[Signal]] = defaultdict(list)
-    if ids:
-        for s in session.scalars(select(Signal).where(Signal.company_id.in_(ids))):
+    for i in range(0, len(ids), chunk):  # keeps IN lists well under driver parameter limits
+        for s in session.scalars(select(Signal).where(Signal.company_id.in_(ids[i:i + chunk]))):
             signals[s.company_id].append(s)
-    lists = _lists_of(session, ids)
+    lists: dict[int, list[str]] = defaultdict(list)
+    for i in range(0, len(ids), chunk):
+        lists.update(_lists_of(session, ids[i:i + chunk]))
 
     items = []
     for c in companies:
@@ -270,9 +301,70 @@ def list_companies(
             us=_us_volume(us_signal) if us_signal is not None else None,
             careers_url=c.careers_url,
         ))
+    return items
+
+
+@router.get("/companies", response_model=schemas.CompanyListPage)
+def list_companies(
+    session: SessionDep,
+    f: ListQueryDep,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+):
+    """Companies that can sponsor work visas, merged across countries. Not a job board."""
+    stmt, conds, year = _filtered(session, f)
+    total = _count(session, conds)
+    companies = list(session.scalars(stmt.limit(page_size).offset((page - 1) * page_size))) if total else []
     return schemas.CompanyListPage(
-        items=items, total=total, page=page, page_size=page_size,
+        items=_summaries(session, companies, year), total=total, page=page, page_size=page_size,
         pages=math.ceil(total / page_size) if total else 0, us_year=year,
+    )
+
+
+# -- GET /companies.csv --------------------------------------------------------------------------
+
+MAX_EXPORT = 10_000
+CSV_COLUMNS = [
+    "name", "sponsors_in", "us_new_hires", "us_fiscal_year", "visa_routes", "locations",
+    "hq_country", "tech_segment", "sector", "lists", "website", "careers_url", "landfall_id",
+]
+
+
+def _cell(value: object) -> str:
+    """Spreadsheets run cells starting with = + - @ as formulas: quote those (CSV injection)."""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+@router.get("/companies.csv", response_class=Response,
+            responses={200: {"content": {"text/csv": {}}}})
+def export_companies(session: SessionDep, f: ListQueryDep):
+    """The /companies results (same filters and sort) as CSV, up to 10,000 rows.
+
+    X-Total-Count is the number of matches; when it is above 10,000, X-Truncated is "true".
+    """
+    stmt, conds, year = _filtered(session, f)
+    total = _count(session, conds)
+    companies = list(session.scalars(stmt.limit(MAX_EXPORT))) if total else []
+    websites = {c.id: c.website for c in companies}
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\r\n")
+    w.writerow(CSV_COLUMNS)
+    for s in _summaries(session, companies, year):
+        w.writerow([_cell(v) for v in (
+            s.name, ";".join(s.countries), s.us.approvals_new if s.us else "", year if s.us else "",
+            ";".join(s.routes), ";".join(s.locations), s.hq_country, s.segment, s.sector,
+            ";".join(s.lists), websites[s.id], s.careers_url, s.id,
+        )])
+    return Response(
+        "\ufeff" + out.getvalue(),  # BOM: Excel then reads the file as UTF-8
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="landfall-companies.csv"',
+            "X-Total-Count": str(total),
+            "X-Truncated": "true" if total > MAX_EXPORT else "false",
+            "Access-Control-Expose-Headers": "X-Total-Count, X-Truncated",
+        },
     )
 
 
