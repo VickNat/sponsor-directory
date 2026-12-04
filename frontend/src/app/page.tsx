@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
+import { HeroTide } from "@/components/HeroTide";
 import { Monogram } from "@/components/Monogram";
 import { api, type Filters } from "@/lib/api";
 import { byCountryOrder, countryInText, countryName, countryShort, formatDate, formatNumber, parseFilters, segmentShort } from "@/lib/format";
@@ -33,10 +34,11 @@ const TRY = [
 export default function Home() {
   return (
     <>
-      <section className="mx-auto flex max-w-[1200px] flex-wrap items-end gap-x-14 gap-y-10 px-4 pb-16 pt-14 sm:px-6 sm:pb-20 sm:pt-24">
+      <div className="relative overflow-hidden">
+      <HeroTide />
+      <section className="relative mx-auto flex max-w-[1200px] flex-wrap items-end gap-x-14 gap-y-10 px-4 pb-28 pt-14 sm:px-6 sm:pb-36 sm:pt-24">
         <div className="min-w-0 flex-[999_1_600px]">
-          <p className="eyebrow text-accent">Visa sponsorship · UK · NL · DK · US</p>
-          <h1 className="mt-4 max-w-[46rem] font-serif text-[2.75rem] font-normal leading-[1.02] tracking-[-0.025em] text-fg sm:text-[4.5rem]">
+          <h1 className="max-w-[46rem] font-serif text-[2.75rem] font-normal leading-[1.02] tracking-[-0.025em] text-fg sm:text-[4.5rem]">
             Find work abroad, <em className="text-accent">with an employer that can sponsor you.</em>
           </h1>
           <p className="mt-5 max-w-[35rem] text-lg text-muted">
@@ -46,10 +48,11 @@ export default function Home() {
             <HeroSearch />
           </Suspense>
         </div>
-        <Suspense fallback={<div className="h-[248px] flex-[1_1_300px] rounded-2xl bg-ink sm:max-w-[360px]" aria-hidden="true" />}>
+        <Suspense fallback={<div data-tide-anchor className="h-[248px] flex-[1_1_300px] rounded-2xl bg-ink sm:max-w-[360px]" aria-hidden="true" />}>
           <Today />
         </Suspense>
       </section>
+      </div>
 
       <Suspense fallback={null}>
         <Sections />
@@ -149,7 +152,7 @@ async function Today() {
   const regs = sources.status === "fulfilled" ? [...sources.value].sort((a, b) => byCountryOrder(a.country, b.country)) : [];
   const usYear = overview.status === "fulfilled" ? overview.value.us_year : null;
   return (
-    <aside aria-label="Today on Landfall" className="flex-[1_1_300px] rounded-2xl bg-ink p-6 text-ink-fg sm:max-w-[360px]">
+    <aside data-tide-anchor aria-label="Today on Landfall" className="relative flex-[1_1_300px] rounded-2xl bg-ink p-6 text-ink-fg sm:max-w-[360px]">
       <p className="eyebrow text-ink-muted">Today on Landfall</p>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
         {stats.map((s) => (
