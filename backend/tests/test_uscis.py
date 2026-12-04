@@ -333,3 +333,49 @@ def test_fetch_is_resumable_and_signals_sum_petitioners(db, archive_file):
         SponsorshipSignal.company_id == company_id(db, "Google"), SponsorshipSignal.year == 2025)).one()
     assert g25.can_sponsor is False and g25.approvals_total == 0
     assert db.scalar(select(func.count()).select_from(MatchCandidate).where(MatchCandidate.source == "us_uscis")) >= 1
+
+
+# -- scheduled refresh ---------------------------------------------------------------------------
+
+
+def test_fiscal_year_starts_in_october():
+    from datetime import date
+
+    assert uscis.fiscal_year(date(2026, 9, 30)) == 2026
+    assert uscis.fiscal_year(date(2026, 10, 1)) == 2027
+
+
+def test_refresh_requeries_recent_years_and_skips_an_unpublished_one(db, archive_file):
+    from datetime import date
+
+    uscis.discover(db, files=[archive_file])
+    db.commit()
+    pages = {("GOOGLE LLC", 2024): GOOGLE_2024,
+             ("GOOGLE LLC", 2025): [("New Employment Approval", "900")],
+             ("AMAZON.COM SERVICES LLC", 2024): [("New Employment Approval", "347")]}
+    calls: list = []
+    uscis.fetch(db, [2024], client=hub(pages, calls), pause=0)  # history, as production has it
+    calls.clear()
+
+    # 1 Nov 2025 is in FY2026, which the hub hasn't published: only FY2025 is re-queried.
+    r = uscis.refresh_recent(db, today=date(2025, 11, 1), client=hub(pages, calls), pause=0)
+    n_pet = db.scalar(select(func.count()).select_from(USCISPetitioner))
+    assert (r.years, r.unpublished) == ([2025], [2026])
+    assert [c for c in calls if c[1] == 2026][0] == ("GOOGLE LLC", 2026)  # biggest filer asked first
+    assert len([c for c in calls if c[1] == 2026]) <= 3  # a sample, never the whole list
+    assert r.fetch.planned == n_pet and r.fetch.failed == 1  # the hub's 500 for Amazon FY2025
+    assert not db.scalar(select(func.count()).select_from(USCISPetitionerYear)
+                         .where(USCISPetitionerYear.fiscal_year == 2026))  # no zeros stored
+    g25 = db.scalars(select(SponsorshipSignal).where(
+        SponsorshipSignal.company_id == company_id(db, "Google"), SponsorshipSignal.year == 2025)).one()
+    assert g25.approvals_new == 900 and r.signals > 0
+
+
+def test_refresh_fails_when_the_hub_refuses(db, archive_file):
+    from datetime import date
+
+    uscis.discover(db, files=[archive_file])
+    db.commit()
+    refusing = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(403)))
+    with pytest.raises(uscis.USCISError, match="HTTP 403"):
+        uscis.refresh_recent(db, today=date(2025, 11, 1), client=refusing, pause=0)

@@ -38,10 +38,11 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from datetime import date
 from urllib.parse import quote
 
 import httpx
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -635,6 +636,69 @@ def fetch(
         if owns:
             client.close()
     report.seconds = time.perf_counter() - started
+    return report
+
+
+# -- scheduled refresh (GitHub Actions, quarterly) -------------------------------------------------
+
+
+def fiscal_year(day: date) -> int:
+    """US federal fiscal year: FY2027 runs 1 Oct 2026 to 30 Sep 2027."""
+    return day.year + 1 if day.month >= 10 else day.year
+
+
+def year_published(session: Session, client: httpx.Client, fy: int, sample: int = 3) -> bool:
+    """Has the hub published any data for `fy`? A year it hasn't answers every query with an empty
+    file, which would store zeros for everyone. The biggest filers always have rows in a
+    published year, so asking about a few of them is enough. HTTP errors propagate (the hub being
+    unreachable must fail the job, not look like "unpublished")."""
+    biggest = session.execute(
+        select(USCISPetitioner.name)
+        .outerjoin(USCISPetitionerYear, USCISPetitionerYear.petitioner_id == USCISPetitioner.id)
+        .group_by(USCISPetitioner.name)
+        .order_by(func.coalesce(func.max(USCISPetitionerYear.approvals_new), -1).desc(), USCISPetitioner.name)
+        .limit(sample)
+    ).scalars().all()
+    return any(fetch_year(client, name, fy).measures for name in biggest)
+
+
+@dataclass
+class RefreshReport:
+    years: list[int] = field(default_factory=list)  # re-queried
+    unpublished: list[int] = field(default_factory=list)  # skipped: nothing on the hub yet
+    fetch: FetchReport = field(default_factory=FetchReport)
+    signals: int = 0
+
+
+def refresh_recent(
+    session: Session,
+    today: date | None = None,
+    concurrency: int = 3,
+    client: httpx.Client | None = None,
+    pause: float = 0.2,
+    progress=None,
+) -> RefreshReport:
+    """Re-query the current and previous fiscal years for every known filing name, then rebuild
+    the US signals. Both keep changing: the current year fills in through the year, and USCIS
+    revises a closed year for months as petitions are decided. Older years are final.
+
+    Only refreshes counts for names we already know; finding new filing names stays a manual
+    step (`uscis discover` / `uscis probe`)."""
+    report = RefreshReport()
+    current = fiscal_year(today or utcnow().date())
+    owns = client is None
+    client = client or _client()
+    try:
+        for fy in (current - 1, current):
+            (report.years if year_published(session, client, fy) else report.unpublished).append(fy)
+        if report.years:
+            report.fetch = fetch(session, report.years, concurrency=concurrency,
+                                 refetch_years=report.years, client=client, pause=pause, progress=progress)
+    finally:
+        if owns:
+            client.close()
+    report.signals = rebuild_us_signals(session)
+    session.commit()
     return report
 
 

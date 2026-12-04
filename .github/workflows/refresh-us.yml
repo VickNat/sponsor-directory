@@ -1,0 +1,56 @@
+# Quarterly refresh of the US H-1B numbers in the production database (Neon): re-queries the
+# current and previous fiscal years for every known USCIS filing name, then rebuilds the US
+# signals. A fiscal year the hub hasn't published yet (e.g. FY2027 in its first weeks) is skipped,
+# so it never shows up as zeros. Older years are final and are not re-queried.
+#
+# ~2,300 small queries to the public H-1B Employer Data Hub, three at a time with a pause between
+# them. If the hub refuses the runner, the job fails (and GitHub emails you); it doesn't retry
+# around it. Finding *new* filing names stays a manual step (uscis discover / probe).
+#
+# Needs the repository secret DATABASE_URL = Neon *direct* connection string (no "-pooler").
+# Run it by hand from the Actions tab ("Run workflow") after USCIS announces a data update.
+name: Refresh US H-1B
+
+on:
+  schedule:
+    - cron: "0 7 20 1,4,7,10 *" # 07:00 UTC on 20 Jan, Apr, Jul, Oct
+  workflow_dispatch:
+
+# Shared with the daily register refresh: both write to Neon, so they never run at once.
+concurrency:
+  group: neon-writes
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0 (no floating major tag exists)
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          working-directory: backend
+
+      - name: Check DATABASE_URL secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the DATABASE_URL repository secret (Neon direct connection string)."
+            exit 1
+          fi
+
+      - name: Install
+        run: uv sync --frozen --no-dev
+
+      - name: Apply migrations
+        run: uv run --no-sync alembic upgrade head
+
+      - name: Re-query recent fiscal years, then rebuild US signals
+        run: uv run --no-sync python -m app.cli uscis refresh --concurrency 3

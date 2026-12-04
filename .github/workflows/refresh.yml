@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: refresh-register
+  group: neon-writes # shared with refresh-us.yml: both write to Neon
   cancel-in-progress: false
 
 jobs:

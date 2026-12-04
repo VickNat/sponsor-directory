@@ -425,6 +425,23 @@ def cmd_uscis(args: argparse.Namespace) -> int:
             print(f"  ! {e}")
         return 1 if r.failed and not r.fetched else 0
 
+    if args.action == "refresh":
+        with SessionLocal() as s:
+            r = uscis.refresh_recent(
+                s, concurrency=args.concurrency,
+                progress=lambda i, n: print(f"  {i:,}/{n:,} queries done", flush=True),
+            )
+        f = r.fetch
+        print(f"Re-queried FY{', FY'.join(map(str, r.years)) or ' none'}"
+              + (f"; not published yet: FY{', FY'.join(map(str, r.unpublished))}" if r.unpublished else ""))
+        print(f"  queries {f.planned:,}, fetched {f.fetched:,}, failed {f.failed:,}, {f.seconds:.0f}s")
+        for e in f.errors[:15]:
+            print(f"  ! {e}")
+        print(f"Rebuilt {r.signals:,} US signals (company x fiscal year)")
+        # Fail loudly (GitHub emails) when nothing is published or the hub refuses many queries.
+        too_many_failures = f.planned and f.failed > max(5, f.planned // 10)
+        return 1 if not r.years or too_many_failures else 0
+
     if args.action == "signals":
         with session_scope() as s:
             n = uscis.rebuild_us_signals(s)
@@ -599,7 +616,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("refresh-all", help="ingest all sources, then seed + map").set_defaults(func=cmd_refresh_all)
 
     p_uscis = sub.add_parser("uscis", help="US H-1B volumes from the USCIS hub (per company)")
-    p_uscis.add_argument("action", choices=["sizes", "discover", "probe", "fetch", "signals", "status"])
+    p_uscis.add_argument("action", choices=["sizes", "discover", "probe", "fetch", "refresh", "signals", "status"])
     p_uscis.add_argument("--years", nargs="*", help="e.g. 2022 2023 or 2019-2026")
     p_uscis.add_argument("--file", nargs="*", help="browser-downloaded h1b_datahubexport-YYYY.csv files")
     p_uscis.add_argument("--concurrency", type=int, default=2)
