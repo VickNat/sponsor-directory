@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -9,10 +10,8 @@ import { ApiKeys } from "@/components/ApiKeys";
 import { API_URL } from "@/lib/api";
 import { authConfigured } from "@/lib/auth-config";
 import { formatDate } from "@/lib/format";
+import { FREE, type MyPlan } from "@/lib/plan";
 import { userApi } from "@/lib/viewer";
-
-// The API's per-key daily limit (its API_KEY_PER_DAY setting), shown on the page.
-const API_KEY_PER_DAY = 1000;
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 
@@ -33,7 +32,10 @@ async function Account() {
   if (!session) redirect("/signin?next=/account");
   const { name, email, createdAt } = session.user;
   const viewer = { token: session.session.token, user: session.user };
-  const keys = await userApi<ApiKeyInfo[]>(viewer, "GET", "/me/api-keys").catch((): ApiKeyInfo[] => []);
+  const [keys, plan] = await Promise.all([
+    userApi<ApiKeyInfo[]>(viewer, "GET", "/me/api-keys").catch((): ApiKeyInfo[] => []),
+    userApi<MyPlan>(viewer, "GET", "/me/plan").catch(() => null),
+  ]);
   return (
     <>
       <h1 className="font-serif text-[2.4rem] font-normal leading-tight tracking-[-0.02em]">Your account</h1>
@@ -49,13 +51,26 @@ async function Account() {
           </div>
         ))}
       </dl>
+      <section aria-labelledby="plan-h" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-5 py-4">
+        <div>
+          <h2 id="plan-h" className="text-sm text-muted">Plan</h2>
+          <p className="mt-0.5 font-semibold">
+            {plan?.plan === "pro"
+              ? `Pro${plan.period_end ? ` until ${formatDate(plan.period_end)}` : ""}`
+              : "Free"}
+          </p>
+        </div>
+        <Link href="/pricing" className="text-sm font-semibold text-accent hover:underline">
+          {plan?.plan === "pro" ? "What Pro includes" : "See Pro"}
+        </Link>
+      </section>
       <div className="mt-6">
         <SignOutButton />
       </div>
       <section aria-labelledby="api-h" className="mt-14 border-t border-border pt-6">
         <h2 id="api-h" className="eyebrow text-muted">API keys</h2>
         <div className="mt-3">
-          <ApiKeys keys={keys} apiBase={API_URL} perDay={API_KEY_PER_DAY} />
+          <ApiKeys keys={keys} apiBase={API_URL} perDay={plan?.limits.api_per_day ?? FREE.api_per_day} />
         </div>
       </section>
       <section aria-labelledby="danger-h" className="mt-14 border-t border-border pt-6">

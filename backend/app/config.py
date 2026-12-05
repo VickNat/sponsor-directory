@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     frontend_api_key: str | None = None
     api_key_per_minute: int = 60
     api_key_per_day: int = 1000
+    api_key_per_day_pro: int = 10_000
     # CSV export rows for personal API keys and free accounts (Pro gets the full 10,000; P6).
     csv_free_rows: int = 500
 

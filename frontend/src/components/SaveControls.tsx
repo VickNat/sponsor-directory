@@ -97,8 +97,10 @@ export function WatchCompanyButton({ companyId, watching, signedIn }: { companyI
   const router = useRouter();
   const signIn = useSignIn();
   const [on, setOn] = useState(watching);
+  const [error, setError] = useState("");
   const [pending, start] = useTransition();
   return (
+    <span className="inline-flex flex-col">
     <button
       type="button"
       aria-pressed={on}
@@ -106,8 +108,9 @@ export function WatchCompanyButton({ companyId, watching, signedIn }: { companyI
       onClick={() => {
         if (!signedIn) return signIn();
         start(async () => {
+          setError("");
           const r = await setWatching(companyId, !on);
-          if (!r.ok) return r.signin ? signIn() : undefined;
+          if (!r.ok) return r.signin ? signIn() : setError(r.error ?? "Couldn’t update.");
           setOn(!on);
           router.refresh();
         });
@@ -119,6 +122,13 @@ export function WatchCompanyButton({ companyId, watching, signedIn }: { companyI
       </svg>
       {on ? "Watching" : "Watch"}
     </button>
+    {error && (
+      <span className="mt-1 max-w-[220px] text-xs text-danger">
+        {error}{" "}
+        {error.includes("Pro") && <Link href="/pricing" className="font-semibold underline">See Pro</Link>}
+      </span>
+    )}
+    </span>
   );
 }
 
@@ -157,7 +167,17 @@ export function AlertButton({ filters, alertOn, signedIn }: { filters: AlertFilt
         <Bell filled={false} />
         Get alerts for this search
       </button>
-      {error && <span className="text-xs text-danger">{error}</span>}
+      {error && (
+        <span className="text-xs text-danger">
+          {error}
+          {error.includes("Pro") && (
+            <>
+              {" "}
+              <Link href="/pricing" className="font-semibold underline">See Pro</Link>
+            </>
+          )}
+        </span>
+      )}
     </span>
   );
 }

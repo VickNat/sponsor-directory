@@ -10,6 +10,7 @@ import { authConfigured } from "@/lib/auth-config";
 import { countryShort, formatDate, formatNumber } from "@/lib/format";
 import { alertHref, jobsHref, postedAgo } from "@/lib/jobs";
 import { SITE_URL } from "@/lib/site";
+import { currentPlan, FREE, PRO } from "@/lib/plan";
 import { getViewer, userApi } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Alerts", robots: { index: false } };
@@ -32,7 +33,8 @@ async function Alerts() {
   if (!authConfigured) redirect("/signin");
   const viewer = await getViewer();
   if (!viewer) redirect("/signin?next=/alerts");
-  const inbox = await userApi<Inbox>(viewer, "GET", "/me/inbox");
+  const [inbox, plan] = await Promise.all([userApi<Inbox>(viewer, "GET", "/me/inbox"), currentPlan()]);
+  const maxAlerts = plan?.limits.alerts ?? FREE.alerts;
 
   return (
     <>
@@ -74,7 +76,12 @@ async function Alerts() {
 
       <section aria-labelledby="alerts-h" className="mt-10">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="alerts-h" className="eyebrow text-muted">Your job alerts</h2>
+          <h2 id="alerts-h" className="eyebrow text-muted">
+            Your job alerts · {inbox.alerts.length} of {maxAlerts}
+            {plan?.plan !== "pro" && inbox.alerts.length >= maxAlerts && (
+              <Link href="/pricing" className="ml-2 normal-case tracking-normal text-accent hover:underline">Pro has {PRO.alerts}</Link>
+            )}
+          </h2>
           {!EMAIL_ENABLED && inbox.alerts.length > 0 && <p className="text-xs text-muted">Email digests are coming soon. New roles show up here and in each alert’s RSS feed.</p>}
         </div>
         {inbox.alerts.length ? (
@@ -97,7 +104,7 @@ async function Alerts() {
                   ) : (
                     <Link href={alertHref(a)} className="text-sm font-semibold text-accent hover:underline">See every match →</Link>
                   )}
-                  <AlertSettings alert={a} emailEnabled={EMAIL_ENABLED} feedUrl={`${SITE_URL}/feeds/alerts/${a.token}`} />
+                  <AlertSettings alert={a} emailEnabled={EMAIL_ENABLED} feedUrl={`${SITE_URL}/feeds/alerts/${a.token}`} dailyAllowed={Boolean(plan?.limits.daily_email)} />
                 </div>
               </li>
             ))}

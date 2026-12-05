@@ -88,6 +88,13 @@ export function SiteFooter() {
                 </Link>
               </li>
             ))}
+            {process.env.NEXT_PUBLIC_AUTH_ENABLED === "1" && (
+              <li>
+                <Link href="/pricing" className="text-ink-fg underline-offset-4 hover:underline">
+                  Pricing
+                </Link>
+              </li>
+            )}
             <li>
               <Link href="/privacy" className="text-ink-fg underline-offset-4 hover:underline">
                 Privacy

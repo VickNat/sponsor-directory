@@ -362,13 +362,17 @@ def export_companies(
     request: Request, session: SessionDep, f: ListQueryDep,
     limit: Annotated[int | None, Query(ge=1, le=MAX_EXPORT, description="Most rows to return")] = None,
 ):
-    """The /companies results (same filters and sort) as CSV: up to 500 rows with a personal API
-    key, up to 10,000 for the website (which applies each account's own limit).
+    """The /companies results (same filters and sort) as CSV: with a personal API key, up to 500
+    rows (Pro: 10,000); the website applies each account's limit itself.
 
     X-Total-Count is the number of matches; when the file holds fewer, X-Truncated is "true".
     """
     settings = request.app.state.settings
-    cap = settings.csv_free_rows if getattr(request.state, "caller", "open") == "key" else MAX_EXPORT
+    cap = MAX_EXPORT
+    if getattr(request.state, "caller", "open") == "key":  # a personal key: its owner's plan decides
+        from app.plans import plan_for
+
+        cap = min(MAX_EXPORT, plan_for(session, request.state.key_user_id, settings).limits.csv_rows)
     rows = min(limit or cap, cap)
     stmt, conds, year = _filtered(session, f)
     total = _count(session, conds)

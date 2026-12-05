@@ -4,7 +4,7 @@ watched companies. Every route needs a session (app.api.auth) and answers `priva
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ from app.models import (
     WatchedCompany,
     utcnow,
 )
+from app.plans import plan_for
 
 router = APIRouter(prefix="/me", tags=["account"])
 MAX_IDS = 200
@@ -191,10 +192,16 @@ def list_watching(user: UserDep, session: SessionDep, response: Response):
 
 
 @router.put("/watching/{company_id}", status_code=204)
-def watch_company(company_id: int, user: UserDep, session: SessionDep):
+def watch_company(company_id: int, request: Request, user: UserDep, session: SessionDep):
+    """Follow a company (Free: 10, Pro: 100)."""
     if session.get(CanonicalCompany, company_id) is None:
         raise HTTPException(404, f"no company with id {company_id}")
     if session.get(WatchedCompany, (user.id, company_id)) is None:
+        plan = plan_for(session, user.id, request.app.state.settings)
+        n = session.scalar(select(func.count()).select_from(WatchedCompany).where(WatchedCompany.user_id == user.id))
+        if (n or 0) >= plan.limits.watched:
+            more = "" if plan.plan == "pro" else " Pro can watch 100."
+            raise HTTPException(409, f"Your plan can watch {plan.limits.watched} companies.{more}")
         session.add(WatchedCompany(user_id=user.id, company_id=company_id, created_at=utcnow()))
         session.commit()
     return Response(status_code=204, headers={"Cache-Control": "private, no-store"})

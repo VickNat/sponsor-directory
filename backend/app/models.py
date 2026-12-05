@@ -703,3 +703,24 @@ class RateCounter(Base):
 
     __table_args__ = (PrimaryKeyConstraint("bucket", "window_start", name="pk_rate_counters"),)
 
+
+class UserPlan(Base):
+    """Pro, until period_end (None: no end). No row means Free."""
+
+    __tablename__ = "user_plans"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"), primary_key=True)
+    plan: Mapped[str] = mapped_column(String(16), default="pro", server_default="pro")
+    source: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
+    period_end: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class ProWaitlist(Base):
+    __tablename__ = "pro_waitlist"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"), primary_key=True)
+    country: Mapped[str] = mapped_column(String(2), default="", server_default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+

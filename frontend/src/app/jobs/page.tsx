@@ -78,7 +78,7 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
   const isNew = (j: Job) => !f.since && newSince !== null && Date.parse(j.first_seen) > newSince;
   const hiddenOnPage = data.items.filter((j) => marks.hidden.includes(j.id)).length;
   const items = data.items.filter((j) => !marks.hidden.includes(j.id));
-  const showPartners = partnersOn(viewer);
+  const showPartners = await partnersOn();
   const controls = (j: Job) => ({
     ...(authConfigured
       ? {

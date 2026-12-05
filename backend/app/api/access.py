@@ -29,6 +29,7 @@ from app.api.auth import UserDep
 from app.api.deps import SessionDep
 from app.config import Settings
 from app.models import ApiKey, RateCounter, utcnow
+from app.plans import plan_for
 
 # The public data API: what the CDN may cache, and all a personal key can read.
 PUBLIC_PATHS = frozenset({
@@ -74,6 +75,7 @@ class Verdict:
     limit: int = 0  # per day
     remaining: int = 0
     retry_after: int = 0
+    user_id: str = ""
 
 
 def check_key(session: Session, settings: Settings, key: str, now: datetime | None = None) -> Verdict:
@@ -92,9 +94,10 @@ def check_key(session: Session, settings: Settings, key: str, now: datetime | No
     if k.last_used_at is None or now - k.last_used_at > timedelta(hours=1):
         session.execute(update(ApiKey).where(ApiKey.id == k.id).values(last_used_at=now))
     session.commit()
-    v = Verdict(True, limit=settings.api_key_per_day, remaining=max(0, settings.api_key_per_day - per_day))
-    if per_day > settings.api_key_per_day:
-        return Verdict(False, 429, f"Daily limit of {settings.api_key_per_day} requests reached.",
+    per_day_limit = plan_for(session, k.user_id, settings, now).limits.api_per_day  # Free 1,000; Pro 10,000
+    v = Verdict(True, limit=per_day_limit, remaining=max(0, per_day_limit - per_day), user_id=k.user_id)
+    if per_day > per_day_limit:
+        return Verdict(False, 429, f"Daily limit of {per_day_limit} requests reached.",
                        v.limit, 0, int((day + timedelta(days=1) - now).total_seconds()) + 1)
     if per_min > settings.api_key_per_minute:
         return Verdict(False, 429, f"More than {settings.api_key_per_minute} requests in a minute.",
@@ -131,6 +134,7 @@ async def gate(request: Request, call_next):
             headers |= {"X-RateLimit-Limit": str(v.limit), "X-RateLimit-Remaining": str(v.remaining)}
         return JSONResponse({"detail": v.detail}, status_code=v.status, headers=headers)
     request.state.caller = "key"
+    request.state.key_user_id = v.user_id
     response = await call_next(request)
     response.headers["X-RateLimit-Limit"] = str(v.limit)
     response.headers["X-RateLimit-Remaining"] = str(v.remaining)

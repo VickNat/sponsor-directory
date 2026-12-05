@@ -98,3 +98,16 @@ def test_csv_cap(gated):
     key = _new_key(gated)
     r = gated.get("/companies.csv", params={"scope": "all", "limit": 100}, headers={"X-API-Key": key})
     assert r.text.count("\r\n") == 3 and r.headers["x-truncated"] == "true"  # header + csv_free_rows (2)
+
+
+def test_pro_keys_get_more(gated, session_factory):
+    from app.models import UserPlan, utcnow
+
+    key = _new_key(gated)
+    with session_factory() as s:
+        assert check_key(s, Settings(api_key_per_minute=100), key).limit == 1000
+        s.add(UserPlan(user_id="u1", plan="pro", period_end=utcnow() + timedelta(days=30)))
+        s.commit()
+        assert check_key(s, Settings(api_key_per_minute=100), key).limit == 10_000
+    r = gated.get("/companies.csv", params={"scope": "all", "limit": 100}, headers={"X-API-Key": key})
+    assert r.headers["x-truncated"] == "false"  # Pro: past the free 2-row cap

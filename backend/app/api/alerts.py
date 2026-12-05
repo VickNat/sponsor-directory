@@ -9,7 +9,7 @@ key), which keeps working without a session.
 import secrets
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
@@ -19,10 +19,10 @@ from app.api.deps import SessionDep, parse_country
 from app.api.jobs import job_conditions, job_out
 from app.jobs.locations import ORDER
 from app.models import CanonicalCompany, HiddenJob, Job, JobAlert, WatchedCompany, utcnow
+from app.plans import plan_for
 from app.search import normalise_term
 
 router = APIRouter(tags=["alerts"])
-MAX_ALERTS = 20
 PREVIEW = 5
 FEED_SIZE = 50
 
@@ -98,9 +98,10 @@ def list_alerts(user: UserDep, session: SessionDep, response: Response):
 
 
 @router.post("/me/alerts", response_model=schemas.AlertOut)
-def create_alert(body: schemas.AlertFilters, user: UserDep, session: SessionDep, response: Response):
-    """Save a search as an alert. The same search twice returns the existing alert."""
+def create_alert(body: schemas.AlertFilters, request: Request, user: UserDep, session: SessionDep, response: Response):
+    """Save a search as an alert (Free: 3, Pro: 20). The same search twice returns the existing alert."""
     _private(response)
+    plan = plan_for(session, user.id, request.app.state.settings)
     cc = parse_country(body.country)
     f = dict(q=normalise_term(body.q) or None, country=cc if cc in ORDER else None, segment=body.segment,
              sponsorship=body.sponsorship, remote=body.remote, relocation=body.relocation)
@@ -112,18 +113,23 @@ def create_alert(body: schemas.AlertFilters, user: UserDep, session: SessionDep,
     for a in mine:
         if same(a):
             return _out(session, a)
-    if len(mine) >= MAX_ALERTS:
-        raise HTTPException(409, f"You can keep up to {MAX_ALERTS} alerts. Delete one to add another.")
-    a = JobAlert(user_id=user.id, token=secrets.token_urlsafe(24), seen_at=utcnow(), **f)
+    if len(mine) >= plan.limits.alerts:
+        more = "" if plan.plan == "pro" else " Pro has 20."
+        raise HTTPException(409, f"Your plan has {plan.limits.alerts} alerts. Delete one to add another.{more}")
+    email = "daily" if plan.limits.daily_email else "weekly"
+    a = JobAlert(user_id=user.id, token=secrets.token_urlsafe(24), seen_at=utcnow(), email=email, **f)
     session.add(a)
     session.commit()
     return _out(session, a, new=0)
 
 
 @router.patch("/me/alerts/{alert_id}", response_model=schemas.AlertOut)
-def update_alert(alert_id: int, body: schemas.AlertUpdate, user: UserDep, session: SessionDep, response: Response):
+def update_alert(alert_id: int, body: schemas.AlertUpdate, request: Request, user: UserDep, session: SessionDep,
+                 response: Response):
     _private(response)
     a = _owned(session, user.id, alert_id)
+    if body.email == "daily" and not plan_for(session, user.id, request.app.state.settings).limits.daily_email:
+        raise HTTPException(403, "Daily emails are part of Pro. Free alerts email weekly.")
     if body.email is not None:
         a.email = body.email
     session.commit()

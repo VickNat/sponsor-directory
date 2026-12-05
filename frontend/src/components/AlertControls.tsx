@@ -53,7 +53,9 @@ export function MarkAllSeen() {
 const EMAIL_LABEL: Record<Alert["email"], string> = { daily: "Daily email", weekly: "Weekly email", off: "No email" };
 
 /** Email frequency (shown once email is switched on), the private RSS feed, and delete. */
-export function AlertSettings({ alert, emailEnabled, feedUrl }: { alert: Alert; emailEnabled: boolean; feedUrl: string }) {
+export function AlertSettings({ alert, emailEnabled, feedUrl, dailyAllowed }: {
+  alert: Alert; emailEnabled: boolean; feedUrl: string; dailyAllowed: boolean;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState(alert.email);
   const [copied, setCopied] = useState(false);
@@ -76,7 +78,9 @@ export function AlertSettings({ alert, emailEnabled, feedUrl }: { alert: Alert; 
           className="h-8 rounded-[8px] border border-border-strong bg-surface px-2 text-[13px] text-fg"
         >
           {(Object.keys(EMAIL_LABEL) as Alert["email"][]).map((k) => (
-            <option key={k} value={k}>{EMAIL_LABEL[k]}</option>
+            <option key={k} value={k} disabled={k === "daily" && !dailyAllowed && email !== "daily"}>
+              {EMAIL_LABEL[k]}{k === "daily" && !dailyAllowed ? " (Pro)" : ""}
+            </option>
           ))}
         </select>
       )}

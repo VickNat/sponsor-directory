@@ -26,6 +26,7 @@ export default function PartnersPage() {
         <p>
           If you sign up through one, we may earn a commission, at no cost to you. It pays for keeping the data fresh and the
           site free. Partners never affect which jobs or companies we show, or what we say about sponsorship.
+          {" "}<Link href="/pricing" className="font-semibold text-accent hover:underline">Pro</Link> members don’t see partner links.
         </p>
         <p>
           We count clicks on partner links as daily totals only; see{" "}

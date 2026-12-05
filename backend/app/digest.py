@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.api import schemas
 from app.api.alerts import _count, _newest, alert_label, new_for_alert
 from app.config import Settings
-from app.models import JobAlert, utcnow
+from app.models import JobAlert, UserPlan, utcnow
 
 log = logging.getLogger(__name__)
 PERIOD = {"daily": timedelta(hours=20), "weekly": timedelta(days=6, hours=12)}  # slack for cron drift
@@ -48,8 +48,10 @@ class Digest:
         return sum(s.new for s in self.sections)
 
 
-def due(a: JobAlert, now: datetime) -> bool:
-    return a.email in PERIOD and now - (a.emailed_at or a.created_at) >= PERIOD[a.email]
+def due(a: JobAlert, now: datetime, pro: bool = True) -> bool:
+    """Daily emails are Pro: a Free account's daily alert (e.g. a Pro pass that ended) goes weekly."""
+    every = "weekly" if a.email == "daily" and not pro else a.email
+    return every in PERIOD and now - (a.emailed_at or a.created_at) >= PERIOD[every]
 
 
 def collect(session: Session, now: datetime | None = None) -> tuple[list[Digest], list[JobAlert]]:
@@ -57,8 +59,10 @@ def collect(session: Session, now: datetime | None = None) -> tuple[list[Digest]
     now = now or utcnow()
     emails = dict(session.execute(text("SELECT id, email FROM auth_user")).all())
     digests: dict[str, Digest] = {}
+    pro = {r.user_id for r in session.scalars(select(UserPlan))
+           if r.plan == "pro" and (r.period_end is None or r.period_end > now)}
     due_alerts = [a for a in session.scalars(select(JobAlert).order_by(JobAlert.user_id, JobAlert.created_at))
-                  if due(a, now)]
+                  if due(a, now, a.user_id in pro)]
     for a in due_alerts:
         since = a.emailed_at or a.created_at
         conds = new_for_alert(session, a, since)

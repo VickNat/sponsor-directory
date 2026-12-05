@@ -70,3 +70,7 @@ export async function createApiKey(name: string) {
 export async function revokeApiKey(keyId: number) {
   return run((v) => userApi<undefined>(v, "DELETE", `/me/api-keys/${keyId}`));
 }
+
+export async function setWaitlist(on: boolean, country = "") {
+  return run((v) => userApi<undefined>(v, on ? "POST" : "DELETE", "/me/plan/waitlist", on ? { country } : undefined));
+}

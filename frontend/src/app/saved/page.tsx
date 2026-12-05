@@ -68,7 +68,7 @@ async function Mine({ searchParams }: Props) {
         ))}
       </nav>
       <div className="mt-6">
-        {tab === "tracker" && <Tracker saved={saved} stage={one(sp.stage)} partners={partnersOn(viewer)} />}
+        {tab === "tracker" && <Tracker saved={saved} stage={one(sp.stage)} partners={await partnersOn()} />}
         {tab === "watching" && <Watching companies={watching} />}
         {tab === "hidden" && <Hidden jobs={hidden} />}
       </div>

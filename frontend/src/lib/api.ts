@@ -8,7 +8,7 @@ export const API_URL = (process.env.API_URL ?? "http://127.0.0.1:8000").replace(
 // CDN caches responses per key: see the backend's app/api/access.py.
 const SITE_KEY = process.env.API_KEY ?? "";
 
-/** Rows a CSV download may have: everyone for now; Pro gets the API's full 10,000 (P6). */
+/** Rows in a CSV download on Free (and signed out); Pro gets the API's full 10,000. */
 export const FREE_CSV_ROWS = 500;
 
 /** An API URL with the website's key, for server-side fetches. */
@@ -364,8 +364,8 @@ function companyParams(f: Filters): Params {
 }
 
 /** The filtered list as CSV, straight from the API (fetch it server-side; see app/export.csv). */
-export async function fetchCompaniesCsv(f: Filters): Promise<Response> {
-  return fetch(apiUrl("/companies.csv", { ...companyParams(f), limit: FREE_CSV_ROWS }), { cache: "no-store" });
+export async function fetchCompaniesCsv(f: Filters, rows = FREE_CSV_ROWS): Promise<Response> {
+  return fetch(apiUrl("/companies.csv", { ...companyParams(f), limit: rows }), { cache: "no-store" });
 }
 
 export const api = {

@@ -32,6 +32,10 @@
   Partner links:
     uv run python -m app.cli partners stats --days 30   # clicks per partner and placement
 
+  Plans (until payments are on):
+    uv run python -m app.cli plans grant someone@example.com --days 30   # adds to a running pass
+    uv run python -m app.cli plans revoke someone@example.com | plans list | plans waitlist
+
   Production:
     uv run python -m app.cli sync --dry-run     # copy review decisions + USCIS data to
     uv run python -m app.cli sync               #   SYNC_TARGET_URL (backend/.env); its next map
@@ -543,6 +547,50 @@ def cmd_partners(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_plans(args: argparse.Namespace) -> int:
+    from datetime import timedelta
+
+    from sqlalchemy import text
+
+    from app.db import SessionLocal
+    from app.models import UserPlan, utcnow
+
+    with SessionLocal() as s:
+        if args.action in ("grant", "revoke"):
+            if not args.email:
+                print("give the account's email")
+                return 2
+            uid = s.execute(text("SELECT id FROM auth_user WHERE lower(email) = lower(:e)"), {"e": args.email}).scalar()
+            if uid is None:
+                print(f"no account with email {args.email}")
+                return 1
+            row = s.get(UserPlan, uid)
+            if args.action == "revoke":
+                if row is not None:
+                    s.delete(row)
+                s.commit()
+                print(f"{args.email}: Free")
+                return 0
+            now = utcnow()
+            start = row.period_end if row is not None and row.period_end and row.period_end > now else now
+            row = row or UserPlan(user_id=uid, created_at=now)
+            row.plan, row.source, row.updated_at = "pro", "manual", now
+            row.period_end = None if args.days == 0 else start + timedelta(days=args.days)
+            s.add(row)
+            s.commit()
+            print(f"{args.email}: Pro until {row.period_end:%Y-%m-%d}" if row.period_end else f"{args.email}: Pro, no end")
+            return 0
+        if args.action == "list":
+            for r, email in s.execute(text(
+                "SELECT p.period_end, u.email FROM user_plans p JOIN auth_user u ON u.id = p.user_id ORDER BY p.period_end")):
+                print(f"  {email:<36} {r or 'no end'}")
+            return 0
+        rows = s.execute(text("SELECT country, count(*) FROM pro_waitlist GROUP BY country ORDER BY 2 DESC")).all()
+        print("Pro waitlist by country: " + (", ".join(f"{c or '??'} {n}" for c, n in rows) or "empty"))
+        print(f"{sum(n for _, n in rows)} people")
+        return 0
+
+
 def cmd_links(args: argparse.Namespace) -> int:
     from app.config import get_settings
     from app.entities import links
@@ -715,6 +763,12 @@ def main(argv: list[str] | None = None) -> int:
     p_partners.add_argument("action", choices=["stats"])
     p_partners.add_argument("--days", type=int, default=30)
     p_partners.set_defaults(func=cmd_partners)
+
+    p_plans = sub.add_parser("plans", help="Free/Pro: grant or revoke Pro by hand, list, waitlist")
+    p_plans.add_argument("action", choices=["grant", "revoke", "list", "waitlist"])
+    p_plans.add_argument("email", nargs="?")
+    p_plans.add_argument("--days", type=int, default=30, help="pass length; 0 = no end")
+    p_plans.set_defaults(func=cmd_plans)
 
     p_links = sub.add_parser("links", help="company websites (Wikidata) and curated link checks")
     p_links.add_argument("action", choices=["websites", "check"])

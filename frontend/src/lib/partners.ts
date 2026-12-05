@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { Viewer } from "@/lib/viewer";
+import { currentPlan } from "@/lib/plan";
 
 /**
  * Partner links: services people moving for a job need (English tests, money transfer, health
@@ -9,7 +9,7 @@ import type { Viewer } from "@/lib/viewer";
  *
  * To earn from a partner, join its affiliate programme and put your affiliate link in `url`.
  * Placements are off unless NEXT_PUBLIC_PARTNERS=1 (the footer link and /partners too), and
- * Pro members never see them (P6).
+ * Pro members never see them.
  */
 export const PARTNERS_ENABLED = process.env.NEXT_PUBLIC_PARTNERS === "1";
 
@@ -70,9 +70,9 @@ export const PARTNERS: Partner[] = [
 ];
 
 /** Partner placements show for this visitor: switched on, and not a Pro member. */
-export function partnersOn(viewer: Viewer | null): boolean {
-  void viewer; // Pro (P6) will hide them here.
-  return PARTNERS_ENABLED;
+export async function partnersOn(): Promise<boolean> {
+  if (!PARTNERS_ENABLED) return false;
+  return (await currentPlan())?.limits.partners ?? true;
 }
 
 /** Partners relevant to these countries, the country-specific ones first. */

@@ -131,6 +131,7 @@ async function Company({ id, rolesCountry }: { id: string; rolesCountry: string 
   ].filter(Boolean);
   const rolesHref = jobsHref({ company: c.id, sponsorship: "any", country: "" });
   const viewer = authConfigured ? await getViewer() : null;
+  const showPartners = await partnersOn();
   const watching = viewer
     ? await userApi<Marks>(viewer, "GET", `/me/marks?companies=${c.id}`).then((m) => m.watched.includes(c.id), () => false)
     : false;
@@ -209,7 +210,7 @@ async function Company({ id, rolesCountry }: { id: string; rolesCountry: string 
         </Section>
       )}
 
-      {partnersOn(viewer) && sponsorsIn.length > 0 && (
+      {showPartners && sponsorsIn.length > 0 && (
         <div className="mt-6">
           <PartnerCard partner={pickPartner(sponsorsIn, c.id)} placement="company" country={sponsorsIn[0]} variant="row" />
         </div>

@@ -6,6 +6,7 @@ import { RouteChip } from "@/components/RouteInfo";
 import { ApiError, api, FREE_CSV_ROWS, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
 import { countryName, directoryHref, filtersToQuery, formatNumber } from "@/lib/format";
 import { jobsHref } from "@/lib/jobs";
+import { currentPlan } from "@/lib/plan";
 import { companyHref } from "@/lib/slug";
 
 const MAX_ROUTES = 2;
@@ -27,6 +28,7 @@ function shownRoutes(c: CompanySummary): { shown: string[]; more: string[] } {
 }
 
 export async function Results({ filters }: { filters: Filters }) {
+  const csvRows = (await currentPlan())?.limits.csv_rows ?? FREE_CSV_ROWS;
   let data;
   try {
     data = await api.companies(filters);
@@ -87,7 +89,7 @@ export async function Results({ filters }: { filters: Filters }) {
             <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" />
           </svg>
           Download CSV
-          {data.total > FREE_CSV_ROWS && <span className="font-normal text-muted"> (first {formatNumber(FREE_CSV_ROWS)})</span>}
+          {data.total > csvRows && <span className="font-normal text-muted"> (first {formatNumber(csvRows)})</span>}
         </a>
       </div>
 
