@@ -353,3 +353,50 @@ class CareersSite(BaseModel):
     careers_url: str
     countries: list[str]  # where it can sponsor now
     us_hires: int | None  # new H-1B hires in the latest fiscal year, for scale
+
+
+class SavedJobOut(BaseModel):
+    id: int
+    job_id: int | None  # None once the role has been filled and left its board
+    open: bool
+    company_id: int | None
+    title: str
+    company_name: str
+    location: str
+    countries: list[str]
+    url: str
+    sponsorship: str | None
+    status: str  # saved | applied | interviewing | offer | rejected
+    notes: str | None
+    applied_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class SavedJobUpdate(BaseModel):
+    status: str | None = None
+    notes: str | None = None
+
+
+class MarksOut(BaseModel):
+    """What the signed-in user has done with the roles and companies on a page."""
+
+    saved: dict[int, SavedJobOut]  # job id -> the saved entry
+    hidden: list[int]
+    watched: list[int]
+
+
+class HiddenJobOut(BaseModel):
+    job_id: int
+    title: str
+    company_id: int
+    company_name: str
+
+
+class WatchedCompanyOut(BaseModel):
+    id: int
+    name: str
+    segment: str | None
+    countries: list[str]
+    open_roles: int
+    watched_at: datetime

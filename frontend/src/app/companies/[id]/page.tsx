@@ -10,7 +10,9 @@ import { Monogram } from "@/components/Monogram";
 import { ErrorPanel } from "@/components/Results";
 import { RouteChip, RouteGlossary } from "@/components/RouteInfo";
 import { USChart } from "@/components/USChart";
-import { api, ApiError, type CompanyDetail, type CountryPresence, type RegisterRecord } from "@/lib/api";
+import { WatchCompanyButton } from "@/components/SaveControls";
+import { api, ApiError, type CompanyDetail, type CountryPresence, type Marks, type RegisterRecord } from "@/lib/api";
+import { authConfigured } from "@/lib/auth-config";
 import {
   byCountryOrder,
   countryInText,
@@ -25,6 +27,7 @@ import {
 } from "@/lib/format";
 import { JOB_COUNTRIES, jobsHref, parseJobFilters, postedAgo } from "@/lib/jobs";
 import { companyHref, parseCompanySlug } from "@/lib/slug";
+import { getViewer, userApi } from "@/lib/viewer";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 type US = NonNullable<CompanyDetail["us"]>;
@@ -125,6 +128,10 @@ async function Company({ id, rolesCountry }: { id: string; rolesCountry: string 
     c.ticker && `Ticker ${c.ticker}`,
   ].filter(Boolean);
   const rolesHref = jobsHref({ company: c.id, sponsorship: "any", country: "" });
+  const viewer = authConfigured ? await getViewer() : null;
+  const watching = viewer
+    ? await userApi<Marks>(viewer, "GET", `/me/marks?companies=${c.id}`).then((m) => m.watched.includes(c.id), () => false)
+    : false;
 
   return (
     <article>
@@ -148,6 +155,7 @@ async function Company({ id, rolesCountry }: { id: string; rolesCountry: string 
           </div>
         </div>
         <div className="flex flex-wrap gap-2.5">
+          {authConfigured && <WatchCompanyButton companyId={c.id} watching={watching} signedIn={Boolean(viewer)} />}
           {c.open_roles > 0 && (
             <Link href={rolesHref} className="inline-flex h-[46px] items-center rounded-[10px] bg-accent px-5 font-semibold text-accent-fg hover:opacity-90">
               See {formatNumber(c.open_roles)} open {c.open_roles === 1 ? "role" : "roles"}

@@ -276,3 +276,27 @@ def test_refresh_stores_sponsorship(db, monkeypatch):
     refresh_jobs(db, http=fake_hub({"stripe": page}))
     j = db.scalars(select(Job)).one()
     assert (j.sponsorship, j.sponsorship_note, j.relocation) == (OFFERED, "Visa sponsorship is available.", True)
+
+
+def test_refresh_closes_saved_roles_and_clears_hidden(db, monkeypatch):
+    from sqlalchemy import text
+
+    from app.models import HiddenJob, SavedJob
+
+    monkeypatch.setattr("app.jobs.refresh.read_boards", lambda: BOARDS[:1])
+    refresh_jobs(db, http=fake_hub({"stripe": GREENHOUSE}))
+    job = db.scalars(select(Job).where(Job.external_id == "2")).one()
+    now = utcnow()
+    db.execute(text("INSERT INTO auth_user (id, name, email, email_verified, created_at, updated_at) "
+                    "VALUES ('u1', 'Ada', 'ada@example.com', 1, :t, :t)"), {"t": now.isoformat()})
+    db.add(SavedJob(user_id="u1", job_id=job.id, company_id=job.company_id, title=job.title, company_name="Stripe",
+                    url=job.url, created_at=now, updated_at=now))
+    db.add(HiddenJob(user_id="u1", job_id=job.id, created_at=now))
+    db.commit()
+
+    # Next day job 2 is gone from the board.
+    refresh_jobs(db, http=fake_hub({"stripe": {"jobs": [GREENHOUSE["jobs"][0]]}}))
+    db.expire_all()
+    saved = db.scalars(select(SavedJob)).one()
+    assert (saved.job_id, saved.title) == (None, "Solutions Engineer")
+    assert db.scalars(select(HiddenJob)).all() == []

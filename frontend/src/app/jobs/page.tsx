@@ -6,12 +6,15 @@ import { Suspense } from "react";
 import { ListMemory } from "@/components/BackLink";
 import { JobPreview, JobRow } from "@/components/JobBoard";
 import { Monogram } from "@/components/Monogram";
+import { HideJobButton, SaveJobButton } from "@/components/SaveControls";
 import { ErrorPanel } from "@/components/Results";
-import { api, ApiError, type CareersSite, type JobFilters, type JobSponsorship, type JobsPage } from "@/lib/api";
+import { api, ApiError, type CareersSite, type Job, type JobFilters, type JobSponsorship, type JobsPage, type Marks } from "@/lib/api";
+import { authConfigured } from "@/lib/auth-config";
 import { countryInText, countryName, countryShort, formatNumber, SEGMENTS, segmentShort } from "@/lib/format";
 import { JOB_COUNTRIES, jobsHref, parseJobFilters } from "@/lib/jobs";
 import { preferredCountry } from "@/lib/prefs-server";
 import { companyHref } from "@/lib/slug";
+import { getViewer, userApi } from "@/lib/viewer";
 
 export const metadata: Metadata = {
   title: "Jobs at visa sponsors",
@@ -28,6 +31,7 @@ const SPONSORSHIP: { key: JobSponsorship; label: string; hint: string }[] = [
   { key: "any", label: "All roles", hint: "Including roles that can’t sponsor" },
 ];
 const PAGE = 25;
+const EMPTY_MARKS: Marks = { saved: {}, hidden: [], watched: [] };
 
 export default function JobsPageRoute({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -51,7 +55,21 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
   }
   const modeTotals = data.totals;
   const go = (change: Partial<JobFilters>) => jobsHref({ ...f, page: 1, job: null, ...change });
-  const selected = data.items.find((j) => j.id === f.job) ?? data.items[0] ?? null;
+  // Signed-in visitors: which of these roles they saved or hid (one small private call).
+  const viewer = await getViewer();
+  const marks: Marks = viewer && data.items.length
+    ? await userApi<Marks>(viewer, "GET", `/me/marks?jobs=${data.items.map((j) => j.id).join(",")}`).catch(() => EMPTY_MARKS)
+    : EMPTY_MARKS;
+  const hiddenOnPage = data.items.filter((j) => marks.hidden.includes(j.id)).length;
+  const items = data.items.filter((j) => !marks.hidden.includes(j.id));
+  const controls = (j: Job) =>
+    authConfigured
+      ? {
+          save: <SaveJobButton key={`save-${j.id}`} jobId={j.id} saved={marks.saved[j.id] ?? null} signedIn={Boolean(viewer)} />,
+          hide: <HideJobButton jobId={j.id} signedIn={Boolean(viewer)} />,
+        }
+      : {};
+  const selected = items.find((j) => j.id === f.job) ?? items[0] ?? null;
   const companyName = f.company ? (data.items[0]?.company.name ?? null) : null;
   const first = (data.page - 1) * PAGE + 1;
 
@@ -106,14 +124,20 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
         </aside>
 
         <section aria-label="Results" className="min-w-0 flex-[999_1_440px]">
-          {data.items.length ? (
+          {hiddenOnPage > 0 && (
+            <p className="mb-2 text-[13px] text-muted">
+              {hiddenOnPage} {hiddenOnPage === 1 ? "role" : "roles"} you marked “Not interested” {hiddenOnPage === 1 ? "is" : "are"} hidden.{" "}
+              <Link href="/saved?tab=hidden" className="font-semibold text-accent hover:underline">Manage</Link>
+            </p>
+          )}
+          {items.length ? (
             <ol className="flex flex-col gap-2">
-              {data.items.map((j) => (
+              {items.map((j) => (
                 <li key={j.id}>
-                  <JobRow job={j} href={jobsHref({ ...f, job: j.id })} selected={selected?.id === j.id} />
+                  <JobRow job={j} href={jobsHref({ ...f, job: j.id })} selected={selected?.id === j.id} saved={Boolean(marks.saved[j.id])} />
                   {f.job === j.id && (
                     <div className="mt-2 rounded-xl border border-border bg-surface p-4 xl:hidden">
-                      <JobPreview job={j} compact />
+                      <JobPreview job={j} compact {...controls(j)} />
                     </div>
                   )}
                 </li>
@@ -154,7 +178,7 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
 
         {selected && (
           <div className="sticky top-[92px] hidden w-[440px] shrink-0 xl:block">
-            <JobPreview job={selected} />
+            <JobPreview job={selected} {...controls(selected)} />
           </div>
         )}
       </div>

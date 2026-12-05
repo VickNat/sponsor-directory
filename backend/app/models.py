@@ -576,3 +576,58 @@ class AuthVerification(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("ix_auth_verification_identifier", "identifier"),)
+
+
+# =================================================================================================
+# What a signed-in user keeps (migration 0013).
+# =================================================================================================
+
+SAVED_STATUSES = ("saved", "applied", "interviewing", "offer", "rejected")
+
+
+class SavedJob(Base):
+    """A role the user saved, with their application status and notes. The snapshot columns keep
+    it readable after the role is filled and leaves the jobs table (job_id becomes NULL)."""
+
+    __tablename__ = "saved_jobs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"))
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("canonical_companies.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(512))
+    company_name: Mapped[str] = mapped_column(String(512))
+    location: Mapped[str] = mapped_column(String(1024), default="", server_default="")
+    countries: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    url: Mapped[str] = mapped_column(String(1024))
+    sponsorship: Mapped[str | None] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="saved", server_default="saved")
+    notes: Mapped[str | None] = mapped_column(Text)
+    applied_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "job_id", name="uq_saved_jobs_user_job"),
+        Index("ix_saved_jobs_user", "user_id", "updated_at"),
+    )
+
+
+class WatchedCompany(Base):
+    __tablename__ = "watched_companies"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"))
+    company_id: Mapped[int] = mapped_column(ForeignKey("canonical_companies.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (PrimaryKeyConstraint("user_id", "company_id", name="pk_watched_companies"),)
+
+
+class HiddenJob(Base):
+    __tablename__ = "hidden_jobs"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"))
+    job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (PrimaryKeyConstraint("user_id", "job_id", name="pk_hidden_jobs"),)

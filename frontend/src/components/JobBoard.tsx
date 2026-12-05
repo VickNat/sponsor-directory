@@ -38,7 +38,7 @@ export function SignalPill({ job }: { job: Job }) {
 const place = (j: Job) => j.location || j.countries.map(countryShort).join(", ");
 
 /** A row in the jobs list (wrap it in an <li>): selecting it shows the role in the preview pane (?job=id). */
-export function JobRow({ job: j, href, selected }: { job: Job; href: string; selected: boolean }) {
+export function JobRow({ job: j, href, selected, saved = false }: { job: Job; href: string; selected: boolean; saved?: boolean }) {
   return (
     <Link
         href={href}
@@ -59,7 +59,15 @@ export function JobRow({ job: j, href, selected }: { job: Job; href: string; sel
             {formatSalary(j.salary) && <span className="font-mono text-xs text-fg-soft">{formatSalary(j.salary)}</span>}
           </span>
         </span>
-        <span className="shrink-0 text-xs text-muted">{postedAgo(j.posted_at)}</span>
+        <span className="flex shrink-0 flex-col items-end gap-2 text-xs text-muted">
+          {postedAgo(j.posted_at)}
+          {saved && (
+            <span className="text-accent" title="Saved to My jobs">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z" /></svg>
+              <span className="sr-only">Saved</span>
+            </span>
+          )}
+        </span>
       </Link>
   );
 }
@@ -99,7 +107,7 @@ export function Verdict({ job: j }: { job: Job }) {
   );
 }
 
-function ApplyLinks({ job: j }: { job: Job }) {
+function ApplyLinks({ job: j, extra }: { job: Job; extra?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap gap-2.5">
       <a
@@ -115,12 +123,16 @@ function ApplyLinks({ job: j }: { job: Job }) {
       <Link href={companyHref(j.company.id, j.company.name)} className="inline-flex h-12 items-center rounded-[10px] border border-border-strong px-4 font-semibold text-fg hover:border-fg/40">
         Company
       </Link>
+      {extra}
     </div>
   );
 }
 
 /** The selected role in full: on wide screens beside the list, on phones under its row. */
-export function JobPreview({ job: j, compact = false }: { job: Job; compact?: boolean }) {
+/** `save` and `hide` are the signed-in controls (SaveControls), passed in by the page. */
+export function JobPreview({ job: j, compact = false, save, hide }: {
+  job: Job; compact?: boolean; save?: React.ReactNode; hide?: React.ReactNode;
+}) {
   const facts = [
     { label: "Licensed to sponsor in", value: j.licensed_in.length ? j.licensed_in.map(countryShort).join(" · ") : "None on record", mono: true },
     { label: "Team", value: j.department ?? "Not stated" },
@@ -151,8 +163,11 @@ export function JobPreview({ job: j, compact = false }: { job: Job; compact?: bo
           </div>
         ))}
       </dl>
-      <ApplyLinks job={j} />
-      <p className="text-xs text-muted">From {j.company.name}’s own job board, checked daily.</p>
+      <ApplyLinks job={j} extra={save} />
+      <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span>From {j.company.name}’s own job board, checked daily.</span>
+        {hide}
+      </p>
     </article>
   );
 }

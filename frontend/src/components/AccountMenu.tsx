@@ -55,6 +55,9 @@ function AccountMenuInner() {
           <p className="truncate text-xs text-muted">{email}</p>
         </div>
         <div className="my-1 h-px bg-border" />
+        <Link href="/saved" onClick={() => ref.current && (ref.current.open = false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-subtle">
+          My jobs
+        </Link>
         <Link href="/account" onClick={() => ref.current && (ref.current.open = false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-subtle">
           Account
         </Link>

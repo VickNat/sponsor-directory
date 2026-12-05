@@ -18,17 +18,26 @@ from datetime import timedelta
 from pathlib import Path
 
 import httpx
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.entities.normalize import company_key
 from app.jobs import ats
 from app.jobs.locations import ordered
 from app.jobs.sponsorship import classify
-from app.models import CanonicalCompany, CompanyAlias, Job, JobBoard, utcnow
+from app.models import CanonicalCompany, CompanyAlias, HiddenJob, Job, JobBoard, SavedJob, utcnow
 
 SEED = Path(__file__).resolve().parent.parent / "seeds" / "job_boards.csv"
 STALE_AFTER = timedelta(days=7)
+
+
+def forget_jobs(session: Session, where) -> None:
+    """Before roles are deleted: saved copies become "closed" (job_id NULL, the snapshot stays) and
+    hide marks go. Done here rather than left to ON DELETE rules, which SQLite only enforces with
+    a pragma."""
+    ids = select(Job.id).where(where).scalar_subquery()
+    session.execute(update(SavedJob).where(SavedJob.job_id.in_(ids)).values(job_id=None))
+    session.execute(delete(HiddenJob).where(HiddenJob.job_id.in_(ids)))
 
 
 def read_boards(path: Path = SEED) -> list[dict]:
@@ -77,6 +86,7 @@ def sync_boards(session: Session, rows: list[dict] | None = None) -> BoardsRepor
     for key, b in existing.items():
         if key not in wanted:
             # Explicit, not left to ON DELETE CASCADE: SQLite only enforces it with a pragma.
+            forget_jobs(session, Job.board_id == b.id)
             session.execute(delete(Job).where(Job.board_id == b.id))
             session.delete(b)
             report.removed += 1
@@ -126,6 +136,8 @@ def _apply(session: Session, board: JobBoard, postings: list[ats.Posting], repor
         j.salary_interval = p.salary_interval
         j.sponsorship, j.sponsorship_note, j.relocation = classify(p.text)
         j.last_seen = now
+    if existing:
+        forget_jobs(session, Job.id.in_([j.id for j in existing.values()]))
     for j in existing.values():
         session.delete(j)
     report.removed += len(existing)
@@ -170,6 +182,7 @@ def refresh_jobs(
             report.errors.append(error)
             b.last_fetched_at, b.last_error = now, error[:2000]
             if b.last_ok_at is None or now - b.last_ok_at > STALE_AFTER:
+                forget_jobs(session, Job.board_id == b.id)
                 gone = session.execute(delete(Job).where(Job.board_id == b.id)).rowcount or 0
                 report.dropped_stale += gone
                 b.jobs_kept = 0

@@ -1,0 +1,39 @@
+"use server";
+
+import type { SavedJob, SavedStatus } from "@/lib/api";
+import { getViewer, userApi, UserApiError } from "@/lib/viewer";
+
+/** Server actions for the signed-in features. Each returns a small result instead of throwing,
+ * so buttons can show "sign in" or an error inline. */
+export type Result<T = undefined> = { ok: true; data?: T } | { ok: false; signin?: boolean; error?: string };
+
+async function run<T>(fn: (v: NonNullable<Awaited<ReturnType<typeof getViewer>>>) => Promise<T>): Promise<Result<T>> {
+  const viewer = await getViewer();
+  if (!viewer) return { ok: false, signin: true };
+  try {
+    return { ok: true, data: await fn(viewer) };
+  } catch (e) {
+    if (e instanceof UserApiError && e.status === 401) return { ok: false, signin: true };
+    return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." };
+  }
+}
+
+export async function saveJob(jobId: number) {
+  return run((v) => userApi<SavedJob>(v, "POST", `/me/saved/${jobId}`));
+}
+
+export async function updateSaved(savedId: number, patch: { status?: SavedStatus; notes?: string }) {
+  return run((v) => userApi<SavedJob>(v, "PATCH", `/me/saved/${savedId}`, patch));
+}
+
+export async function removeSaved(savedId: number) {
+  return run((v) => userApi<undefined>(v, "DELETE", `/me/saved/${savedId}`));
+}
+
+export async function setHidden(jobId: number, hidden: boolean) {
+  return run((v) => userApi<undefined>(v, hidden ? "POST" : "DELETE", `/me/hidden/${jobId}`));
+}
+
+export async function setWatching(companyId: number, watching: boolean) {
+  return run((v) => userApi<undefined>(v, watching ? "PUT" : "DELETE", `/me/watching/${companyId}`));
+}

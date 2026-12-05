@@ -199,6 +199,41 @@ export type JobsPage = {
   totals: Partial<Record<JobSponsorship, number>>; // per sponsorship view, under the other filters
 };
 
+/** A role the signed-in user saved, with where they are in applying (GET /me/saved). */
+export type SavedJob = {
+  id: number;
+  job_id: number | null; // null once the role is filled and left its board
+  open: boolean;
+  company_id: number | null;
+  title: string;
+  company_name: string;
+  location: string;
+  countries: string[];
+  url: string;
+  sponsorship: Job["sponsorship"];
+  status: SavedStatus;
+  notes: string | null;
+  applied_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type SavedStatus = "saved" | "applied" | "interviewing" | "offer" | "rejected";
+
+export type Marks = { saved: Record<string, SavedJob>; hidden: number[]; watched: number[] };
+
+/** A role the user marked "Not interested" (GET /me/hidden). */
+export type HiddenJob = { job_id: number; title: string; company_id: number; company_name: string };
+
+export type WatchedCompany = {
+  id: number;
+  name: string;
+  segment: Segment | null;
+  countries: string[];
+  open_roles: number;
+  watched_at: string;
+};
+
 /** A sponsoring tech company that lists roles only on its own careers site (GET /jobs/elsewhere). */
 export type CareersSite = {
   id: number;
