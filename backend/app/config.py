@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     # e.g. Neon's *direct* connection string. Keep it in backend/.env (git-ignored).
     sync_target_url: str | None = None
 
+    # Alert emails (`cli alerts digest`). Links in emails point at the site. Sending needs a Resend
+    # API key and a verified sender on our own domain; without them the digest is a dry run.
+    site_url: str = "https://sponsor-directory-ttju.vercel.app"
+    resend_api_key: str | None = None
+    email_from: str | None = None  # e.g. "Landfall <alerts@example.com>"
+
     @field_validator("database_url", "sync_target_url")
     @classmethod
     def _use_psycopg3(cls, url: str | None) -> str | None:

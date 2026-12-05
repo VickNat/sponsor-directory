@@ -181,6 +181,7 @@ export type Job = {
   workplace: "onsite" | "hybrid" | "remote" | null;
   url: string;
   posted_at: string | null;
+  first_seen: string; // when we first saw it ("new since your last visit")
   salary: { min: number | null; max: number | null; currency: string | null; interval: string | null } | null;
   sponsorship: "offered" | "not_offered" | "unclear" | null; // what the posting says
   sponsorship_note: string | null; // the sentence that says it
@@ -222,6 +223,31 @@ export type SavedStatus = "saved" | "applied" | "interviewing" | "offer" | "reje
 
 export type Marks = { saved: Record<string, SavedJob>; hidden: number[]; watched: number[] };
 
+/** A saved /jobs search (GET /me/alerts). `new`: roles first seen since the user last looked. */
+export type AlertFilters = {
+  q: string | null;
+  country: string | null;
+  segment: Segment | "tech" | null;
+  sponsorship: JobSponsorship;
+  remote: boolean;
+  relocation: boolean;
+};
+export type Alert = AlertFilters & {
+  id: number;
+  label: string;
+  email: "daily" | "weekly" | "off";
+  token: string; // private RSS feed
+  new: number;
+  seen_at: string;
+  created_at: string;
+};
+type InboxGroup = { new: number; items: Job[] };
+export type Inbox = {
+  new: number;
+  alerts: (InboxGroup & { alert: Alert })[];
+  companies: (InboxGroup & { company: Job["company"]; seen_at: string })[];
+};
+
 /** A role the user marked "Not interested" (GET /me/hidden). */
 export type HiddenJob = { job_id: number; title: string; company_id: number; company_name: string };
 
@@ -257,6 +283,7 @@ export type JobFilters = {
   company: number | null;
   job: number | null; // the role shown in the preview pane
   page: number;
+  since: string; // ISO time: only roles first seen after it ("" = any time)
 };
 
 export class ApiError extends Error {
@@ -352,6 +379,7 @@ export const api = {
       sponsorship: f.sponsorship === "likely" ? undefined : f.sponsorship,
       remote: f.remote ? "true" : undefined,
       relocation: f.relocation ? "true" : undefined,
+      since: f.since || undefined,
       page: f.page,
       page_size: pageSize,
     }),

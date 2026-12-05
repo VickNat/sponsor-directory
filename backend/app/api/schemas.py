@@ -1,8 +1,8 @@
 from datetime import datetime
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 # Model enums (Status, RunStatus, ...) serialise as their plain string values.
 EnumStr = Annotated[str, BeforeValidator(lambda v: v.value if isinstance(v, Enum) else v)]
@@ -326,6 +326,7 @@ class JobOut(BaseModel):
     workplace: str | None  # onsite | hybrid | remote
     url: str  # the posting on the company's own board: apply there
     posted_at: datetime | None
+    first_seen: datetime  # when we first saw it on the board ("new since your last visit")
     salary: JobSalary | None
     sponsorship: str | None  # what the posting says: offered | not_offered | unclear | None (silent)
     sponsorship_note: str | None  # the sentence that says it
@@ -400,3 +401,62 @@ class WatchedCompanyOut(BaseModel):
     countries: list[str]
     open_roles: int
     watched_at: datetime
+
+
+# -- job alerts ----------------------------------------------------------------------------------
+
+
+class AlertFilters(BaseModel):
+    """A /jobs search, as saved in an alert."""
+
+    q: str | None = Field(default=None, max_length=100)
+    country: str | None = None  # GB | NL | DK | US
+    segment: Literal["tech", "software", "hardware", "it_services", "fintech"] | None = None
+    sponsorship: Literal["likely", "offered", "any"] = "likely"
+    remote: bool = False
+    relocation: bool = False
+
+
+class AlertOut(AlertFilters):
+    id: int
+    label: str  # "Designer · UK · Can sponsor"
+    email: str  # daily | weekly | off
+    token: str  # private RSS feed: /feeds/alerts/{token}
+    new: int  # roles first seen since the user last looked
+    seen_at: datetime
+    created_at: datetime
+
+
+class AlertUpdate(BaseModel):
+    email: Literal["daily", "weekly", "off"] | None = None
+
+
+class InboxGroup(BaseModel):
+    new: int
+    items: list[JobOut]  # the newest few of them
+
+
+class InboxAlert(InboxGroup):
+    alert: AlertOut
+
+
+class InboxCompany(InboxGroup):
+    company: JobCompany
+    seen_at: datetime
+
+
+class InboxOut(BaseModel):
+    new: int  # across alerts and watched companies (a role in two groups counts twice)
+    alerts: list[InboxAlert]
+    companies: list[InboxCompany]  # watched companies with new roles
+
+
+class InboxSeen(BaseModel):
+    alert_id: int | None = None
+    company_id: int | None = None  # neither: everything
+
+
+class AlertFeed(BaseModel):
+    label: str
+    items: list[JobOut]
+

@@ -4,15 +4,16 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
+import { JobsMemory } from "@/components/JobsMemory";
 import { JobPreview, JobRow } from "@/components/JobBoard";
 import { Monogram } from "@/components/Monogram";
-import { HideJobButton, SaveJobButton } from "@/components/SaveControls";
+import { AlertButton, HideJobButton, SaveJobButton } from "@/components/SaveControls";
 import { ErrorPanel } from "@/components/Results";
-import { api, ApiError, type CareersSite, type Job, type JobFilters, type JobSponsorship, type JobsPage, type Marks } from "@/lib/api";
+import { type Alert, type AlertFilters, api, ApiError, type CareersSite, type Job, type JobFilters, type JobSponsorship, type JobsPage, type Marks } from "@/lib/api";
 import { authConfigured } from "@/lib/auth-config";
-import { countryInText, countryName, countryShort, formatNumber, SEGMENTS, segmentShort } from "@/lib/format";
-import { JOB_COUNTRIES, jobsHref, parseJobFilters } from "@/lib/jobs";
-import { preferredCountry } from "@/lib/prefs-server";
+import { countryInText, countryName, countryShort, formatDate, formatNumber, SEGMENTS, segmentShort } from "@/lib/format";
+import { alertFilters, JOB_COUNTRIES, jobsHref, parseJobFilters } from "@/lib/jobs";
+import { lastVisitSince, preferredCountry } from "@/lib/prefs-server";
 import { companyHref } from "@/lib/slug";
 import { getViewer, userApi } from "@/lib/viewer";
 
@@ -32,6 +33,10 @@ const SPONSORSHIP: { key: JobSponsorship; label: string; hint: string }[] = [
 ];
 const PAGE = 25;
 const EMPTY_MARKS: Marks = { saved: {}, hidden: [], watched: [] };
+
+const sameSearch = (a: AlertFilters, b: AlertFilters) =>
+  (a.q ?? "").toLowerCase() === (b.q ?? "").toLowerCase() && a.country === b.country && a.segment === b.segment &&
+  a.sponsorship === b.sponsorship && a.remote === b.remote && a.relocation === b.relocation;
 
 export default function JobsPageRoute({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -55,11 +60,19 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
   }
   const modeTotals = data.totals;
   const go = (change: Partial<JobFilters>) => jobsHref({ ...f, page: 1, job: null, ...change });
-  // Signed-in visitors: which of these roles they saved or hid (one small private call).
-  const viewer = await getViewer();
-  const marks: Marks = viewer && data.items.length
-    ? await userApi<Marks>(viewer, "GET", `/me/marks?jobs=${data.items.map((j) => j.id).join(",")}`).catch(() => EMPTY_MARKS)
-    : EMPTY_MARKS;
+  // Signed-in visitors: which of these roles they saved or hid, and their alerts (small private calls).
+  const [viewer, newSince] = await Promise.all([getViewer(), lastVisitSince()]);
+  const [marks, alerts] = viewer
+    ? await Promise.all([
+        data.items.length
+          ? userApi<Marks>(viewer, "GET", `/me/marks?jobs=${data.items.map((j) => j.id).join(",")}`).catch(() => EMPTY_MARKS)
+          : EMPTY_MARKS,
+        userApi<Alert[]>(viewer, "GET", "/me/alerts").catch((): Alert[] => []),
+      ])
+    : [EMPTY_MARKS, [] as Alert[]];
+  const search = alertFilters(f);
+  const alertOn = alerts.some((a) => sameSearch(a, search));
+  const isNew = (j: Job) => !f.since && newSince !== null && Date.parse(j.first_seen) > newSince;
   const hiddenOnPage = data.items.filter((j) => marks.hidden.includes(j.id)).length;
   const items = data.items.filter((j) => !marks.hidden.includes(j.id));
   const controls = (j: Job) =>
@@ -70,6 +83,7 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
         }
       : {};
   const selected = items.find((j) => j.id === f.job) ?? items[0] ?? null;
+  const newOnPage = items.filter(isNew).length;
   const companyName = f.company ? (data.items[0]?.company.name ?? null) : null;
   const first = (data.page - 1) * PAGE + 1;
 
@@ -105,6 +119,21 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
         </p>
       </div>
 
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
+        {f.since ? (
+          <p className="rounded-full bg-accent-soft px-3.5 py-1.5 font-medium text-accent">
+            Only roles new since {formatDate(f.since)}.{" "}
+            <Link href={go({ since: "" })} scroll={false} className="font-semibold underline underline-offset-2">Show all</Link>
+          </p>
+        ) : newOnPage > 0 && newSince !== null ? (
+          <Link href={go({ since: new Date(newSince).toISOString() })} scroll={false} className="font-semibold text-accent hover:underline">
+            New since your last visit: show only those
+          </Link>
+        ) : null}
+        <JobsMemory />
+        {authConfigured && !f.company && <AlertButton key={JSON.stringify(search)} filters={search} alertOn={alertOn} signedIn={Boolean(viewer)} />}
+      </div>
+
       <details className="group mt-4 rounded-xl border border-border bg-surface lg:hidden">
         <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
           Filters
@@ -134,7 +163,7 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
             <ol className="flex flex-col gap-2">
               {items.map((j) => (
                 <li key={j.id}>
-                  <JobRow job={j} href={jobsHref({ ...f, job: j.id })} selected={selected?.id === j.id} saved={Boolean(marks.saved[j.id])} />
+                  <JobRow job={j} href={jobsHref({ ...f, job: j.id })} selected={selected?.id === j.id} saved={Boolean(marks.saved[j.id])} isNew={isNew(j)} />
                   {f.job === j.id && (
                     <div className="mt-2 rounded-xl border border-border bg-surface p-4 xl:hidden">
                       <JobPreview job={j} compact {...controls(j)} />

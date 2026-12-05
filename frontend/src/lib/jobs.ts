@@ -1,4 +1,4 @@
-import type { Job, JobFilters, JobSponsorship } from "./api";
+import type { AlertFilters, Job, JobFilters, JobSponsorship } from "./api";
 import { parseTech } from "./format";
 
 export const JOB_COUNTRIES = ["GB", "NL", "DK", "US"];
@@ -26,7 +26,34 @@ export function parseJobFilters(sp: SP, pref = ""): JobFilters {
     company: Number.isInteger(company) && company > 0 ? company : null,
     job: Number.isInteger(job) && job > 0 ? job : null,
     page: Number.isInteger(page) && page > 0 ? page : 1,
+    since: parseSince(one(sp.since)),
   };
+}
+
+/** An ISO time from the URL (alert emails, "new since your last visit"), or "". */
+function parseSince(v: string): string {
+  const t = Date.parse(v);
+  return v && Number.isFinite(t) ? new Date(t).toISOString() : "";
+}
+
+/** The alert for a /jobs search. */
+export function alertFilters(f: JobFilters): AlertFilters {
+  return {
+    q: f.q.split(/\s+/).filter(Boolean).join(" ") || null,
+    country: f.country || null,
+    segment: f.tech || null,
+    sponsorship: f.sponsorship,
+    remote: f.remote,
+    relocation: f.relocation,
+  };
+}
+
+/** /jobs for an alert's search, optionally only what's new since a time. */
+export function alertHref(a: AlertFilters, since = ""): string {
+  return jobsHref({
+    q: a.q ?? "", country: a.country ?? "", tech: (a.segment ?? "") as JobFilters["tech"],
+    sponsorship: a.sponsorship, remote: a.remote, relocation: a.relocation, since,
+  });
 }
 
 /** "/jobs?..." for the given filters. Country: a code, "" = every country (written as
@@ -41,6 +68,7 @@ export function jobsHref(f: Partial<JobFilters>): string {
   if (f.relocation) p.set("relocation", "1");
   if (f.company) p.set("company", String(f.company));
   if (f.page && f.page > 1) p.set("page", String(f.page));
+  if (f.since) p.set("since", f.since);
   if (f.job) p.set("job", String(f.job));
   const s = p.toString();
   return s ? `/jobs?${s}` : "/jobs";

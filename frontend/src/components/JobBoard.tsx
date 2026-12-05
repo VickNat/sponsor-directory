@@ -38,7 +38,9 @@ export function SignalPill({ job }: { job: Job }) {
 const place = (j: Job) => j.location || j.countries.map(countryShort).join(", ");
 
 /** A row in the jobs list (wrap it in an <li>): selecting it shows the role in the preview pane (?job=id). */
-export function JobRow({ job: j, href, selected, saved = false }: { job: Job; href: string; selected: boolean; saved?: boolean }) {
+export function JobRow({ job: j, href, selected, saved = false, isNew = false }: {
+  job: Job; href: string; selected: boolean; saved?: boolean; isNew?: boolean;
+}) {
   return (
     <Link
         href={href}
@@ -60,6 +62,7 @@ export function JobRow({ job: j, href, selected, saved = false }: { job: Job; hr
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-2 text-xs text-muted">
+          {isNew && <span className="rounded-full bg-accent px-2 py-px text-[11px] font-semibold text-accent-fg">New</span>}
           {postedAgo(j.posted_at)}
           {saved && (
             <span className="text-accent" title="Saved to My jobs">

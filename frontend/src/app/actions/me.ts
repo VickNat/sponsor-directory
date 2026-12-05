@@ -1,6 +1,6 @@
 "use server";
 
-import type { SavedJob, SavedStatus } from "@/lib/api";
+import type { Alert, AlertFilters, SavedJob, SavedStatus } from "@/lib/api";
 import { getViewer, userApi, UserApiError } from "@/lib/viewer";
 
 /** Server actions for the signed-in features. Each returns a small result instead of throwing,
@@ -36,4 +36,27 @@ export async function setHidden(jobId: number, hidden: boolean) {
 
 export async function setWatching(companyId: number, watching: boolean) {
   return run((v) => userApi<undefined>(v, watching ? "PUT" : "DELETE", `/me/watching/${companyId}`));
+}
+
+export async function createAlert(filters: AlertFilters) {
+  return run((v) => userApi<Alert>(v, "POST", "/me/alerts", filters));
+}
+
+export async function updateAlert(alertId: number, patch: { email: Alert["email"] }) {
+  return run((v) => userApi<Alert>(v, "PATCH", `/me/alerts/${alertId}`, patch));
+}
+
+export async function deleteAlert(alertId: number) {
+  return run((v) => userApi<undefined>(v, "DELETE", `/me/alerts/${alertId}`));
+}
+
+/** The user has looked at one alert's or company's new roles, or (no argument) all of them. */
+export async function markSeen(what: { alert_id?: number; company_id?: number } = {}) {
+  return run((v) => userApi<undefined>(v, "POST", "/me/inbox/seen", what));
+}
+
+/** For the header badge. Quiet when signed out or anything fails. */
+export async function inboxCount(): Promise<number> {
+  const r = await run((v) => userApi<{ new: number }>(v, "GET", "/me/inbox/count"));
+  return r.ok ? (r.data?.new ?? 0) : 0;
 }

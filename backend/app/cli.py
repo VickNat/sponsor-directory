@@ -25,6 +25,10 @@
     uv run python -m app.cli review approve 12 13 | review reject 14
     uv run python -m app.cli review export pending.csv | review import pending.csv
 
+  Job alerts:
+    uv run python -m app.cli alerts digest      # dry run: print the emails that are due
+    uv run python -m app.cli alerts digest --send
+
   Production:
     uv run python -m app.cli sync --dry-run     # copy review decisions + USCIS data to
     uv run python -m app.cli sync               #   SYNC_TARGET_URL (backend/.env); its next map
@@ -512,6 +516,18 @@ def cmd_jobs(args: argparse.Namespace) -> int:
     return 2
 
 
+def cmd_alerts(args: argparse.Namespace) -> int:
+    from app.config import get_settings
+    from app.db import SessionLocal
+    from app.digest import run_digest
+
+    with SessionLocal() as s:
+        r = run_digest(s, get_settings(), really_send=args.send)
+    verb = "sent" if args.send else "would send (dry run; --send to send)"
+    print(f"Alerts due {r.due}; emails {verb}: {r.emails}" + (f"; sent {r.sent}, failed {r.failed}" if args.send else ""))
+    return 1 if r.failed else 0
+
+
 def cmd_links(args: argparse.Namespace) -> int:
     from app.config import get_settings
     from app.entities import links
@@ -674,6 +690,11 @@ def main(argv: list[str] | None = None) -> int:
     p_jobs.add_argument("--board", help="fetch only this board (its token, e.g. stripe)")
     p_jobs.add_argument("--concurrency", type=int, default=4)
     p_jobs.set_defaults(func=cmd_jobs)
+
+    p_alerts = sub.add_parser("alerts", help="job alert emails")
+    p_alerts.add_argument("action", choices=["digest"])
+    p_alerts.add_argument("--send", action="store_true", help="really send (needs RESEND_API_KEY, EMAIL_FROM)")
+    p_alerts.set_defaults(func=cmd_alerts)
 
     p_links = sub.add_parser("links", help="company websites (Wikidata) and curated link checks")
     p_links.add_argument("action", choices=["websites", "check"])

@@ -10,6 +10,7 @@
 """
 
 import math
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
@@ -32,9 +33,11 @@ def _licensed(cc: str) -> ColumnElement[bool]:
 
 def job_conditions(
     *, q: str | None, country: str | None, segment: str | None, company: int | None, sponsorship: str,
-    remote: bool, relocation: bool,
+    remote: bool, relocation: bool, since: datetime | None = None,
 ) -> list[ColumnElement[bool]]:
     conds: list[ColumnElement[bool]] = []
+    if since is not None:
+        conds.append(Job.first_seen > since)
     if q:
         like = f"%{escape_like(q)}%"
         conds.append(or_(Job.title.ilike(like, escape="\\"), Job.department.ilike(like, escape="\\"),
@@ -59,6 +62,21 @@ def job_conditions(
     return conds
 
 
+def job_out(j: Job, c: CanonicalCompany) -> schemas.JobOut:
+    countries = [x for x in j.countries.split(",") if x]
+    sponsors = set(c.sponsor_countries.split(",")) if c.sponsor_countries else set()
+    salary = (schemas.JobSalary(min=j.salary_min, max=j.salary_max, currency=j.salary_currency,
+                                interval=j.salary_interval)
+              if j.salary_min or j.salary_max else None)
+    return schemas.JobOut(
+        id=j.id, title=j.title, department=j.department, location=j.location, countries=countries,
+        workplace=j.workplace, url=j.url, posted_at=j.posted_at, first_seen=j.first_seen, salary=salary,
+        sponsorship=j.sponsorship, sponsorship_note=j.sponsorship_note, relocation=j.relocation,
+        licensed_in=[x for x in countries if x in sponsors],
+        company=schemas.JobCompany(id=c.id, name=c.canonical_name, is_tech=c.is_tech, segment=c.tech_segment),
+    )
+
+
 @router.get("/jobs", response_model=schemas.JobsPage)
 def list_jobs(
     session: SessionDep,
@@ -69,6 +87,7 @@ def list_jobs(
     sponsorship: Literal["likely", "offered", "any"] = "likely",
     remote: bool = False,
     relocation: Annotated[bool, Query(description="The posting mentions relocation support")] = False,
+    since: Annotated[datetime | None, Query(description="Only roles first seen after this time")] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=50)] = 25,
 ):
@@ -77,7 +96,7 @@ def list_jobs(
     cc = parse_country(country)
     cc = cc if cc in ORDER else None
     args = dict(q=normalise_term(q), segment=segment, company=company, sponsorship=sponsorship,
-                remote=remote, relocation=relocation)
+                remote=remote, relocation=relocation, since=since)
     base = select(func.count()).select_from(Job).join(Company, Company.id == Job.company_id)
 
     conds = job_conditions(country=cc, **args)
@@ -94,20 +113,7 @@ def list_jobs(
               session.scalar(base.where(*job_conditions(country=cc, **{**args, "sponsorship": mode}))) or 0
               for mode in ("likely", "offered", "any")}
 
-    items = []
-    for j, c in rows:
-        countries = [x for x in j.countries.split(",") if x]
-        sponsors = set(c.sponsor_countries.split(",")) if c.sponsor_countries else set()
-        salary = (schemas.JobSalary(min=j.salary_min, max=j.salary_max, currency=j.salary_currency,
-                                    interval=j.salary_interval)
-                  if j.salary_min or j.salary_max else None)
-        items.append(schemas.JobOut(
-            id=j.id, title=j.title, department=j.department, location=j.location, countries=countries,
-            workplace=j.workplace, url=j.url, posted_at=j.posted_at, salary=salary,
-            sponsorship=j.sponsorship, sponsorship_note=j.sponsorship_note, relocation=j.relocation,
-            licensed_in=[x for x in countries if x in sponsors],
-            company=schemas.JobCompany(id=c.id, name=c.canonical_name, is_tech=c.is_tech, segment=c.tech_segment),
-        ))
+    items = [job_out(j, c) for j, c in rows]
     return schemas.JobsPage(items=items, total=total, page=page, page_size=page_size,
                             pages=math.ceil(total / page_size) if total else 0, countries=by_country,
                             totals=totals)

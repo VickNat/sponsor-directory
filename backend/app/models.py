@@ -503,6 +503,7 @@ class Job(Base):
         UniqueConstraint("board_id", "external_id", name="uq_jobs_board_external"),
         Index("ix_jobs_company", "company_id"),
         Index("ix_jobs_posted", "posted_at"),
+        Index("ix_jobs_first_seen", "first_seen"),
     )
 
 
@@ -619,8 +620,34 @@ class WatchedCompany(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"))
     company_id: Mapped[int] = mapped_column(ForeignKey("canonical_companies.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    seen_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), default=utcnow)  # roles after this are new
 
     __table_args__ = (PrimaryKeyConstraint("user_id", "company_id", name="pk_watched_companies"),)
+
+
+ALERT_EMAIL = ("daily", "weekly", "off")
+
+
+class JobAlert(Base):
+    """A saved /jobs search. Roles first seen after seen_at are "new for you"."""
+
+    __tablename__ = "job_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"))
+    q: Mapped[str | None] = mapped_column(String(100))
+    country: Mapped[str | None] = mapped_column(String(2))
+    segment: Mapped[str | None] = mapped_column(String(16))
+    sponsorship: Mapped[str] = mapped_column(String(16), default="likely")
+    remote: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    relocation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    email: Mapped[str] = mapped_column(String(8), default="daily")
+    token: Mapped[str] = mapped_column(String(64), unique=True)  # private RSS feed, email unsubscribe
+    seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    emailed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (Index("ix_job_alerts_user", "user_id"),)
 
 
 class HiddenJob(Base):
