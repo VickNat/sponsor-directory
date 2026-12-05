@@ -12,6 +12,7 @@ from app.jobs.locations import countries_in, country_from_name, ordered
 from app.jobs.refresh import STALE_AFTER, read_boards, refresh_jobs, sync_boards
 from app.jobs.sponsorship import NOT_OFFERED, OFFERED, UNCLEAR, classify, html_to_text
 from app.models import Job, JobBoard, utcnow
+from tests.helpers import add_user
 
 
 @pytest.mark.parametrize("text, want", [
@@ -279,7 +280,6 @@ def test_refresh_stores_sponsorship(db, monkeypatch):
 
 
 def test_refresh_closes_saved_roles_and_clears_hidden(db, monkeypatch):
-    from sqlalchemy import text
 
     from app.models import HiddenJob, SavedJob
 
@@ -287,8 +287,7 @@ def test_refresh_closes_saved_roles_and_clears_hidden(db, monkeypatch):
     refresh_jobs(db, http=fake_hub({"stripe": GREENHOUSE}))
     job = db.scalars(select(Job).where(Job.external_id == "2")).one()
     now = utcnow()
-    db.execute(text("INSERT INTO auth_user (id, name, email, email_verified, created_at, updated_at) "
-                    "VALUES ('u1', 'Ada', 'ada@example.com', 1, :t, :t)"), {"t": now.isoformat()})
+    add_user(db, "u1", "ada@example.com", "Ada", now)
     db.add(SavedJob(user_id="u1", job_id=job.id, company_id=job.company_id, title=job.title, company_name="Stripe",
                     url=job.url, created_at=now, updated_at=now))
     db.add(HiddenJob(user_id="u1", job_id=job.id, created_at=now))

@@ -10,6 +10,7 @@ from app.config import Settings
 from app.jobs.refresh import forget_jobs
 from app.main import create_app
 from app.models import CanonicalCompany, Job, JobBoard, utcnow
+from tests.helpers import add_session, add_user
 
 NOW = utcnow()
 
@@ -18,12 +19,8 @@ NOW = utcnow()
 def client(session_factory):
     with session_factory() as s:
         for uid, token in (("u1", "tok-1"), ("u2", "tok-2")):
-            s.execute(text("INSERT INTO auth_user (id, name, email, email_verified, created_at, updated_at) "
-                           "VALUES (:id, :id, :email, 1, :t, :t)"), {"id": uid, "email": f"{uid}@example.com", "t": NOW.isoformat()})
-            s.execute(text("INSERT INTO auth_session (id, user_id, token, expires_at, created_at, updated_at) "
-                           "VALUES (:sid, :id, :token, :exp, :t, :t)"),
-                      {"sid": "s-" + uid, "id": uid, "token": token,
-                       "exp": (NOW + timedelta(days=1)).isoformat(), "t": NOW.isoformat()})
+            add_user(s, uid, f"{uid}@example.com", now=NOW)
+            add_session(s, "s-" + uid, uid, token, NOW + timedelta(days=1), NOW)
         c = CanonicalCompany(canonical_name="Stripe", name_key="stripe", sponsor_countries="GB,US", seed_key="stripe")
         s.add(c)
         s.flush()

@@ -10,6 +10,7 @@ from app.api.auth import _as_utc
 from app.config import Settings
 from app.main import create_app
 from app.models import utcnow
+from tests.helpers import add_session, add_user
 
 NOW = utcnow()
 
@@ -17,17 +18,21 @@ NOW = utcnow()
 @pytest.fixture
 def client(session_factory):
     with session_factory() as s:
-        s.execute(text("INSERT INTO auth_user (id, name, email, email_verified, image, created_at, updated_at) "
-                       "VALUES ('u1', 'Ada', 'ada@example.com', 1, NULL, :t, :t)"), {"t": NOW.isoformat()})
-        sessions = [
-            ("s-iso", "tok-iso", (NOW + timedelta(days=1)).isoformat().replace("+00:00", "Z")),  # ISO text
-            ("s-ms", "tok-ms", int((NOW + timedelta(days=1)).timestamp() * 1000)),  # epoch ms
-            ("s-old", "tok-expired", (NOW - timedelta(minutes=1)).isoformat()),
-        ]
-        for sid, token, expires in sessions:
-            s.execute(text("INSERT INTO auth_session (id, user_id, token, expires_at, created_at, updated_at) "
-                           "VALUES (:id, 'u1', :token, :exp, :t, :t)"),
-                      {"id": sid, "token": token, "exp": expires, "t": NOW.isoformat()})
+        add_user(s, "u1", "ada@example.com", "Ada", NOW)
+        add_session(s, "s-old", "u1", "tok-expired", NOW - timedelta(minutes=1), NOW)
+        if s.get_bind().dialect.name == "sqlite":
+            # Better Auth on SQLite (node:sqlite) writes dates as ISO text or epoch milliseconds.
+            sessions = [
+                ("s-iso", "tok-iso", (NOW + timedelta(days=1)).isoformat().replace("+00:00", "Z")),
+                ("s-ms", "tok-ms", int((NOW + timedelta(days=1)).timestamp() * 1000)),
+            ]
+            for sid, token, expires in sessions:
+                s.execute(text("INSERT INTO auth_session (id, user_id, token, expires_at, created_at, updated_at) "
+                               "VALUES (:id, 'u1', :token, :exp, :t, :u)"),
+                          {"id": sid, "token": token, "exp": expires, "t": NOW.isoformat(), "u": NOW.isoformat()})
+        else:  # Postgres: real timestamps
+            add_session(s, "s-iso", "u1", "tok-iso", NOW + timedelta(days=1), NOW)
+            add_session(s, "s-ms", "u1", "tok-ms", NOW + timedelta(days=1), NOW)
         s.commit()
     with TestClient(create_app(Settings(scheduler_enabled=False), session_factory)) as c:
         yield c
