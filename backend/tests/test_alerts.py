@@ -174,3 +174,15 @@ def test_watch_limit(client, session_factory):
     assert client.put(f"/me/watching/{ids[0]}", headers=as_user()).status_code == 204  # already watching: fine
     make_pro(session_factory)
     assert client.put(f"/me/watching/{ids[10]}", headers=as_user()).status_code == 204
+
+
+def test_job_endpoints_and_role_filters(client):
+    a = client.job["a"]
+    r = client.get(f"/jobs/{a}")
+    assert r.status_code == 200 and r.json()["title"] == "Backend Engineer" and "description" in r.json()
+    assert client.get("/jobs/999999").status_code == 404
+    assert client.get("/jobs/elsewhere").status_code == 200  # not swallowed by /jobs/{id}
+    assert sorted(j["title"] for j in client.get("/sitemap/jobs").json()) == ["Backend Engineer", "Sales Manager"]
+    # role_type/level are filled by the refresh; fixtures insert them blank, so filters match nothing yet
+    assert client.get("/jobs", params={"sponsorship": "any", "role_type": "software"}).json()["total"] == 0
+    assert client.get("/jobs", params={"role_type": "nonsense"}).status_code == 422

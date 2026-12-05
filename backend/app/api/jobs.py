@@ -13,7 +13,7 @@ import math
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import ColumnElement, and_, func, or_, select
 
 from app.api import schemas
@@ -129,6 +129,16 @@ def list_jobs(
                             totals=totals)
 
 
+@router.get("/sitemap/jobs", response_model=list[schemas.SitemapJob])
+def sitemap_jobs(session: SessionDep):
+    """Every open role, for the sitemap."""
+    rows = session.execute(
+        select(Job.id, Job.title, Company.canonical_name, Job.last_seen).join(Company, Company.id == Job.company_id)
+        .order_by(Job.id)
+    ).all()
+    return [schemas.SitemapJob(id=i, title=t, company=n, last_seen=s) for i, t, n, s in rows]
+
+
 ELSEWHERE_MAX = 40
 
 
@@ -166,3 +176,16 @@ def careers_elsewhere(
     return [schemas.CareersSite(id=c.id, name=c.canonical_name, segment=c.tech_segment, careers_url=c.careers_url,
                                 countries=c.sponsor_countries.split(","), us_hires=n)
             for c, n in rows]
+
+
+# After /jobs/elsewhere: a path segment that isn't a number must not reach this route.
+@router.get("/jobs/{job_id}", response_model=schemas.JobDetail)
+def get_job(job_id: int, session: SessionDep):
+    """One open role. 404 once it has left the employer's board."""
+    row = session.execute(
+        select(Job, Company).join(Company, Company.id == Job.company_id).where(Job.id == job_id)
+    ).first()
+    if row is None:
+        raise HTTPException(404, "no open role with that id (it may have been filled)")
+    j, c = row
+    return schemas.JobDetail(**job_out(j, c).model_dump(), description=j.description, last_seen=j.last_seen)

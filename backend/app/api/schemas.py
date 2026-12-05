@@ -337,6 +337,18 @@ class JobOut(BaseModel):
     company: JobCompany
 
 
+class JobDetail(JobOut):
+    description: str | None  # the start of the posting (up to 3,000 characters); the full text is at `url`
+    last_seen: datetime
+
+
+class SitemapJob(BaseModel):
+    id: int
+    title: str
+    company: str
+    last_seen: datetime
+
+
 class JobsPage(BaseModel):
     items: list[JobOut]
     total: int

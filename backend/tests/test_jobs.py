@@ -299,3 +299,17 @@ def test_refresh_closes_saved_roles_and_clears_hidden(db, monkeypatch):
     saved = db.scalars(select(SavedJob)).one()
     assert (saved.job_id, saved.title) == (None, "Solutions Engineer")
     assert db.scalars(select(HiddenJob)).all() == []
+
+
+def test_excerpt_and_role_classifier():
+    from app.jobs.refresh import DESCRIPTION_MAX, _excerpt
+    from app.jobs.roles import classify_role
+    assert _excerpt("") is None and _excerpt("short") == "short"
+    long = _excerpt("word " * 2000)
+    assert len(long) <= DESCRIPTION_MAX + 1 and long.endswith("…")
+    assert classify_role("Senior Software Engineer") == ("software", "senior")
+    assert classify_role("Software Engineering Intern") == ("software", "intern")
+    assert classify_role("Staff Product Manager, Payments") == ("product", "senior")
+    assert classify_role("Engineering Manager, Platform") == ("software", "lead")
+    assert classify_role("Graduate Product Designer") == ("design", "entry")
+

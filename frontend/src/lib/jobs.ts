@@ -1,5 +1,6 @@
 import type { AlertFilters, Job, JobFilters, JobSponsorship } from "./api";
 import { parseTech } from "./format";
+import { isLevel, isRole } from "./roles";
 
 export const JOB_COUNTRIES = ["GB", "NL", "DK", "US"];
 const SPONSORSHIP: JobSponsorship[] = ["likely", "offered", "any"];
@@ -8,7 +9,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 /** Filters from the query string. A missing `country` falls back to the visitor's "Working in"
  * preference (`pref`); `country=all` means every country, whatever the preference. */
-export function parseJobFilters(sp: SP, pref = ""): JobFilters {
+export function parseJobFilters(sp: SP, pref = "", forYou: { role: string; level: string } = { role: "", level: "" }): JobFilters {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
   const raw = one(sp.country).toUpperCase();
   const country = raw === "ALL" ? "" : JOB_COUNTRIES.includes(raw) ? raw : pref;
@@ -27,6 +28,9 @@ export function parseJobFilters(sp: SP, pref = ""): JobFilters {
     job: Number.isInteger(job) && job > 0 ? job : null,
     page: Number.isInteger(page) && page > 0 ? page : 1,
     since: parseSince(one(sp.since)),
+    // Like country: missing = the visitor's "For you" choice; "all" = every role whatever it is.
+    role: one(sp.role) === "all" ? "all" : isRole(one(sp.role)) ? one(sp.role) : isRole(forYou.role) ? forYou.role : "",
+    level: one(sp.level) === "all" ? "all" : isLevel(one(sp.level)) ? one(sp.level) : isLevel(forYou.level) ? forYou.level : "",
   };
 }
 
@@ -45,6 +49,8 @@ export function alertFilters(f: JobFilters): AlertFilters {
     sponsorship: f.sponsorship,
     remote: f.remote,
     relocation: f.relocation,
+    role_type: f.role && f.role !== "all" ? f.role : null,
+    level: f.level && f.level !== "all" ? f.level : null,
   };
 }
 
@@ -53,6 +59,7 @@ export function alertHref(a: AlertFilters, since = ""): string {
   return jobsHref({
     q: a.q ?? "", country: a.country ?? "", tech: (a.segment ?? "") as JobFilters["tech"],
     sponsorship: a.sponsorship, remote: a.remote, relocation: a.relocation, since,
+    role: a.role_type ?? "", level: a.level ?? "",
   });
 }
 
@@ -68,6 +75,8 @@ export function jobsHref(f: Partial<JobFilters>): string {
   if (f.relocation) p.set("relocation", "1");
   if (f.company) p.set("company", String(f.company));
   if (f.page && f.page > 1) p.set("page", String(f.page));
+  if (f.role) p.set("role", f.role);
+  if (f.level) p.set("level", f.level);
   if (f.since) p.set("since", f.since);
   if (f.job) p.set("job", String(f.job));
   const s = p.toString();

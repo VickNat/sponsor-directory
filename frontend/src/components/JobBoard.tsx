@@ -4,7 +4,8 @@ import { Monogram } from "@/components/Monogram";
 import type { Job } from "@/lib/api";
 import { countryInText, countryShort } from "@/lib/format";
 import { formatSalary, postedAgo } from "@/lib/jobs";
-import { companyHref } from "@/lib/slug";
+import { levelLabel, roleLabel } from "@/lib/roles";
+import { companyHref, jobHref } from "@/lib/slug";
 
 const WORKPLACE: Record<string, string> = { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" };
 
@@ -139,6 +140,7 @@ export function JobPreview({ job: j, compact = false, save, hide, partner }: {
 }) {
   const facts = [
     { label: "Licensed to sponsor in", value: j.licensed_in.length ? j.licensed_in.map(countryShort).join(" · ") : "None on record", mono: true },
+    { label: "Role", value: [roleLabel(j.role_type), levelLabel(j.level)].filter(Boolean).join(" · ") || "Not stated" },
     { label: "Team", value: j.department ?? "Not stated" },
     { label: "Work", value: j.workplace ? WORKPLACE[j.workplace] : "Not stated" },
     { label: "Posted", value: postedAgo(j.posted_at) || "Not stated" },
@@ -169,7 +171,10 @@ export function JobPreview({ job: j, compact = false, save, hide, partner }: {
       </dl>
       <ApplyLinks job={j} extra={save} />
       <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <span>From {j.company.name}’s own job board, checked daily.</span>
+        <span>
+          From {j.company.name}’s own job board, checked daily.{" "}
+          <Link href={jobHref(j.id, j.title, j.company.name)} className="font-semibold text-accent hover:underline">Full details</Link>
+        </span>
         {hide}
       </p>
       {partner}

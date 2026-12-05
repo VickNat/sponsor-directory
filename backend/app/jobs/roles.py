@@ -39,6 +39,7 @@ _TYPE_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("business", _rx(r"recruit\w*", r"compensation", r"benefits", r"talent acquisition", r"talent partner", r"people partner", r"hr business partner",
                      r"sourcer")),
     ("software", _rx(r"member of technical staff", r"technical staff")),
+    ("product", _rx(r"product manager", r"product owner", r"head of product", r"product lead")),
     ("hardware", _rx(r"production (?:supervisor|technician|associate|operator|manager|lead)", r"supervisor")),
     ("sales", _rx(r"solutions? (?:engineer|architect|consultant)", r"sales engineer", r"pre-?sales",
                   r"forward deployed", r"customer success", r"technical account manager",

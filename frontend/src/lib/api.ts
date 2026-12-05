@@ -194,6 +194,8 @@ export type Job = {
   url: string;
   posted_at: string | null;
   first_seen: string; // when we first saw it ("new since your last visit")
+  role_type: string | null; // see lib/roles.ts
+  level: string | null;
   salary: { min: number | null; max: number | null; currency: string | null; interval: string | null } | null;
   sponsorship: "offered" | "not_offered" | "unclear" | null; // what the posting says
   sponsorship_note: string | null; // the sentence that says it
@@ -201,6 +203,9 @@ export type Job = {
   licensed_in: string[]; // of the role's countries, where the company is licensed to sponsor now
   company: { id: number; name: string; is_tech: boolean; segment: Segment | null };
 };
+
+/** One role with the start of its posting (GET /jobs/{id}). */
+export type JobDetail = Job & { description: string | null; last_seen: string };
 
 export type JobsPage = {
   items: Job[];
@@ -243,6 +248,8 @@ export type AlertFilters = {
   sponsorship: JobSponsorship;
   remote: boolean;
   relocation: boolean;
+  role_type?: string | null;
+  level?: string | null;
 };
 export type Alert = AlertFilters & {
   id: number;
@@ -296,6 +303,8 @@ export type JobFilters = {
   job: number | null; // the role shown in the preview pane
   page: number;
   since: string; // ISO time: only roles first seen after it ("" = any time)
+  role: string; // role type key ("" = any), see lib/roles.ts
+  level: string; // level key ("" = any)
 };
 
 export class ApiError extends Error {
@@ -392,12 +401,17 @@ export const api = {
       remote: f.remote ? "true" : undefined,
       relocation: f.relocation ? "true" : undefined,
       since: f.since || undefined,
+      role_type: f.role && f.role !== "all" ? f.role : undefined,
+      level: f.level && f.level !== "all" ? f.level : undefined,
       page: f.page,
       page_size: pageSize,
     }),
   jobsElsewhere: (country: string, tech: TechFilter) =>
     get<CareersSite[]>("/jobs/elsewhere", { country, segment: tech || undefined }),
   sitemapCompanies: () => get<{ id: number; name: string; updated_at: string }[]>("/sitemap/companies"),
+  sitemapJobs: () => get<{ id: number; title: string; company: string; last_seen: string }[]>("/sitemap/jobs"),
+  // cache(): generateMetadata and the page share one request.
+  job: cache((id: string) => get<JobDetail>(`/jobs/${encodeURIComponent(id)}`)),
   newSponsors: (days: number, country = "", limit = 100) =>
     get<NewSponsors>("/new-sponsors", { days, country, limit }),
 };

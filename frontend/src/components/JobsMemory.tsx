@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { visitCookie, VISIT_COOKIE } from "@/lib/visit";
 
 const LAST_SEARCH = "landfall_last_search";
-const FILTER_KEYS = ["q", "country", "tech", "sponsor", "remote", "relocation"];
+const FILTER_KEYS = ["q", "country", "tech", "sponsor", "remote", "relocation", "role", "level"];
 const SPONSOR: Record<string, string> = { offered: "Says it sponsors", any: "All roles" };
 const COUNTRY: Record<string, string> = { GB: "UK", NL: "Netherlands", DK: "Denmark", US: "US", ALL: "Anywhere" };
 

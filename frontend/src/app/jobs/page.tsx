@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Fragment, Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
+import { ForYouCard } from "@/components/ForYou";
 import { JobsMemory } from "@/components/JobsMemory";
 import { JobPreview, JobRow } from "@/components/JobBoard";
 import { Monogram } from "@/components/Monogram";
@@ -15,7 +16,8 @@ import { authConfigured } from "@/lib/auth-config";
 import { countryInText, countryName, countryShort, formatDate, formatNumber, SEGMENTS, segmentShort } from "@/lib/format";
 import { alertFilters, JOB_COUNTRIES, jobsHref, parseJobFilters } from "@/lib/jobs";
 import { partnersOn, pickPartner } from "@/lib/partners";
-import { lastVisitSince, preferredCountry } from "@/lib/prefs-server";
+import { forYouPref, lastVisitSince, preferredCountry } from "@/lib/prefs-server";
+import { LEVELS, levelLabel, ROLE_TYPES, roleLabel } from "@/lib/roles";
 import { companyHref } from "@/lib/slug";
 import { getViewer, userApi } from "@/lib/viewer";
 
@@ -39,7 +41,8 @@ const EMPTY_MARKS: Marks = { saved: {}, hidden: [], watched: [] };
 
 const sameSearch = (a: AlertFilters, b: AlertFilters) =>
   (a.q ?? "").toLowerCase() === (b.q ?? "").toLowerCase() && a.country === b.country && a.segment === b.segment &&
-  a.sponsorship === b.sponsorship && a.remote === b.remote && a.relocation === b.relocation;
+  a.sponsorship === b.sponsorship && a.remote === b.remote && a.relocation === b.relocation &&
+  (a.role_type ?? null) === (b.role_type ?? null) && (a.level ?? null) === (b.level ?? null);
 
 export default function JobsPageRoute({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -54,7 +57,8 @@ export default function JobsPageRoute({ searchParams }: { searchParams: SearchPa
 
 async function Board({ searchParams }: { searchParams: SearchParams }) {
   await connection(); // request-time on purpose: the preference cookie, and "posted 3 days ago"
-  const f = parseJobFilters(await searchParams, await preferredCountry());
+  const forYou = await forYouPref();
+  const f = parseJobFilters(await searchParams, await preferredCountry(), forYou);
   let data: JobsPage;
   try {
     data = await api.jobs(f, PAGE); // one call: the page, the country counts and all three view totals
@@ -96,7 +100,8 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
   const companyName = f.company ? (data.items[0]?.company.name ?? null) : null;
   const first = (data.page - 1) * PAGE + 1;
 
-  const rail = <Rail f={f} data={data} modeTotals={modeTotals} go={go} />;
+  // With a "For you" choice saved, "Any" has to say so explicitly (role=all), or the choice comes back.
+  const rail = <Rail f={f} data={data} modeTotals={modeTotals} go={go} anyRole={forYou.role ? "all" : ""} anyLevel={forYou.level ? "all" : ""} />;
   return (
     <>
       <SearchBar f={f} />
@@ -139,6 +144,7 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
             New since your last visit: show only those
           </Link>
         ) : null}
+        <ForYouCard initial={forYou} />
         <JobsMemory />
         {authConfigured && !f.company && <AlertButton key={JSON.stringify(search)} filters={search} alertOn={alertOn} signedIn={Boolean(viewer)} />}
       </div>
@@ -148,6 +154,8 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
           Filters
           <span className="text-xs font-normal text-muted">
             {SPONSORSHIP.find((s) => s.key === f.sponsorship)?.label}
+            {f.role ? ` · ${roleLabel(f.role)}` : ""}
+            {f.level ? ` · ${levelLabel(f.level)}` : ""}
             {f.tech ? ` · ${f.tech === "tech" ? "Tech" : segmentShort(f.tech)}` : ""}
             {f.remote ? " · Remote" : ""}
             {f.relocation ? " · Relocation" : ""}
@@ -263,6 +271,8 @@ function SearchBar({ f }: { f: JobFilters }) {
       {f.sponsorship !== "likely" && <input type="hidden" name="sponsor" value={f.sponsorship} />}
       {f.remote && <input type="hidden" name="remote" value="1" />}
       {f.relocation && <input type="hidden" name="relocation" value="1" />}
+      {f.role && <input type="hidden" name="role" value={f.role} />}
+      {f.level && <input type="hidden" name="level" value={f.level} />}
       {f.company && <input type="hidden" name="company" value={f.company} />}
       <button type="submit" className="h-11 flex-[1_0_auto] rounded-full bg-accent px-6 text-sm font-semibold text-accent-fg hover:opacity-90 sm:flex-none">
         Search
@@ -293,9 +303,11 @@ function Check({ on }: { on: boolean }) {
 }
 
 /** Filters as links: each one is a shareable URL, and nothing needs JavaScript. */
-function Rail({ f, data, modeTotals, go }: {
+function Rail({ f, data, modeTotals, go, anyRole, anyLevel }: {
   f: JobFilters; data: JobsPage; modeTotals: Partial<Record<JobSponsorship, number>>; go: (c: Partial<JobFilters>) => string;
+  anyRole: string; anyLevel: string;
 }) {
+  const isAny = (v: string) => v === "" || v === "all";
   return (
     <div className="flex flex-col gap-7">
       <nav aria-label="Sponsorship">
@@ -350,6 +362,40 @@ function Rail({ f, data, modeTotals, go }: {
                 <Link href={go({ tech: on ? "" : s.key })} scroll={false} aria-pressed={on} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface/70">
                   <Check on={on} />
                   {s.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <nav aria-label="Role">
+        <h2 className="eyebrow text-muted">Role</h2>
+        <ul className="mt-2.5 flex flex-col gap-0.5">
+          {[{ key: anyRole, label: "Any role" }, ...ROLE_TYPES].map((r) => {
+            const on = isAny(r.key) ? isAny(f.role) : f.role === r.key;
+            return (
+              <li key={r.key || "any"}>
+                <Link href={go({ role: r.key })} scroll={false} aria-current={on ? "true" : undefined} className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${on ? "font-semibold" : "hover:bg-surface/70"}`}>
+                  <Radio on={on} />
+                  {r.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <nav aria-label="Level">
+        <h2 className="eyebrow text-muted">Level</h2>
+        <ul className="mt-2.5 flex flex-col gap-0.5">
+          {[{ key: anyLevel, label: "Any level" }, ...LEVELS].map((l) => {
+            const on = isAny(l.key) ? isAny(f.level) : f.level === l.key;
+            return (
+              <li key={l.key || "any"}>
+                <Link href={go({ level: l.key })} scroll={false} aria-current={on ? "true" : undefined} className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${on ? "font-semibold" : "hover:bg-surface/70"}`}>
+                  <Radio on={on} />
+                  {l.label}
                 </Link>
               </li>
             );

@@ -111,6 +111,17 @@ class RefreshReport:
     seconds: float = 0.0
 
 
+DESCRIPTION_MAX = 3000  # enough to describe the role; the full posting stays on the employer's site
+
+
+def _excerpt(text: str) -> str | None:
+    text = (text or "").strip()
+    if len(text) <= DESCRIPTION_MAX:
+        return text or None
+    cut = text[:DESCRIPTION_MAX]
+    return cut[: cut.rfind(" ")].rstrip() + "…" if " " in cut else cut
+
+
 def _int(v) -> int | None:
     try:
         return int(v) if v is not None else None
@@ -137,6 +148,7 @@ def _apply(session: Session, board: JobBoard, postings: list[ats.Posting], repor
         j.salary_interval = p.salary_interval
         j.sponsorship, j.sponsorship_note, j.relocation = classify(p.text)
         j.role_type, j.level = classify_role(j.title, j.department)
+        j.description = _excerpt(p.text)
         j.last_seen = now
     if existing:
         forget_jobs(session, Job.id.in_([j.id for j in existing.values()]))

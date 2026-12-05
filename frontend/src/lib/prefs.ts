@@ -14,3 +14,22 @@ export function prefCookie(country: string): string {
     ? `${COUNTRY_COOKIE}=${country}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax`
     : `${COUNTRY_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
+
+/** "For you": the role type and level a visitor wants, from the card on /jobs. Not personal data:
+ * two short codes. "skip" remembers that they dismissed the card. */
+export const FOR_YOU_COOKIE = "landfall_for_you";
+export type ForYou = { role: string; level: string; skip: boolean };
+export const NO_FOR_YOU: ForYou = { role: "", level: "", skip: false };
+
+export function parseForYou(value: string | null | undefined): ForYou {
+  const p = new URLSearchParams(value ?? "");
+  return { role: p.get("role") ?? "", level: p.get("level") ?? "", skip: p.get("skip") === "1" };
+}
+
+export function forYouCookie(v: ForYou): string {
+  const p = new URLSearchParams();
+  if (v.role) p.set("role", v.role);
+  if (v.level) p.set("level", v.level);
+  if (v.skip) p.set("skip", "1");
+  return `${FOR_YOU_COOKIE}=${encodeURIComponent(p.toString())}; Path=/; Max-Age=${ONE_YEAR}; SameSite=Lax`;
+}

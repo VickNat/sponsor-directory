@@ -27,3 +27,9 @@ export function parseCompanySlug(segment: string): string | null {
   const m = /^(\d{1,10})(?:-[\s\S]*)?$/.exec(segment);
   return m ? m[1] : null;
 }
+
+/** Role URLs: /jobs/12345-senior-backend-engineer-stripe (the id identifies it; the rest is for people). */
+export function jobHref(id: number, title: string, company: string): string {
+  const s = slugify(`${title} ${company}`);
+  return `/jobs/${s ? `${id}-${s}` : id}`;
+}

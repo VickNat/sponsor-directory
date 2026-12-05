@@ -30,7 +30,7 @@ export function ListMemory() {
 export const rememberList = () => remember(location.pathname + location.search);
 
 /** "Back to results": returns to the exact list (filters and scroll) when we came from one. */
-export function BackLink() {
+export function BackLink({ fallbackHref = "/companies", fallbackLabel = "All companies" }: { fallbackHref?: string; fallbackLabel?: string } = {}) {
   const router = useRouter();
   const [list, setList] = useState<string | null>(null);
   useEffect(() => {
@@ -44,7 +44,7 @@ export function BackLink() {
   }, []);
   return (
     <Link
-      href={list ?? "/"}
+      href={list ?? fallbackHref}
       onClick={(e) => {
         if (list && window.history.length > 1) {
           e.preventDefault();
@@ -53,7 +53,7 @@ export function BackLink() {
       }}
       className="inline-flex items-center gap-1.5 text-sm text-muted underline-offset-4 hover:text-fg hover:underline"
     >
-      <span aria-hidden="true">←</span> {list ? "Back to results" : "All companies"}
+      <span aria-hidden="true">←</span> {list ? "Back to results" : fallbackLabel}
     </Link>
   );
 }

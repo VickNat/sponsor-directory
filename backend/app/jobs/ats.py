@@ -44,7 +44,7 @@ class Posting:
     salary_max: int | None = None
     salary_currency: str | None = None
     salary_interval: str | None = None
-    text: str = ""  # plain-text description, for app.jobs.sponsorship; not stored
+    text: str = ""  # plain-text description: classified (app.jobs.sponsorship), and its start stored
 
 
 def board_url(ats: str, board: str, region: str = "") -> str:

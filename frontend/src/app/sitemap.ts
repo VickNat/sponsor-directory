@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 
 import { api } from "@/lib/api";
+import { LANDING_COUNTRIES, landingHref } from "@/lib/landing";
+import { ROLE_TYPES } from "@/lib/roles";
 import { SITE_URL } from "@/lib/site";
 import { companyHref } from "@/lib/slug";
 
@@ -17,6 +19,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${SITE_URL}/jobs`, changeFrequency: "daily", priority: 0.9 },
     { url: `${SITE_URL}/new`, changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE_URL}/about`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${SITE_URL}/pricing`, changeFrequency: "monthly", priority: 0.4 },
+    // Landing pages for "<role> jobs with visa sponsorship in <country>" searches.
+    ...LANDING_COUNTRIES.flatMap((c) => [
+      { url: SITE_URL + landingHref(c.code)!, changeFrequency: "daily" as const, priority: 0.8 },
+      ...ROLE_TYPES.map((r) => ({ url: SITE_URL + landingHref(c.code, r.key)!, changeFrequency: "daily" as const, priority: 0.7 })),
+    ]),
   ];
   const companies = await api.sitemapCompanies().catch(() => []);
   return [

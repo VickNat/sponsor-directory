@@ -500,6 +500,7 @@ class Job(Base):
     # From the title (app.jobs.roles): software | data | infra | ... and intern | entry | mid | senior | lead.
     role_type: Mapped[str | None] = mapped_column(String(16))
     level: Mapped[str | None] = mapped_column(String(8))
+    description: Mapped[str | None] = mapped_column(Text)  # the start of the posting's text (DESCRIPTION_MAX)
     first_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 

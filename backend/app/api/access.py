@@ -34,9 +34,9 @@ from app.plans import plan_for
 # The public data API: what the CDN may cache, and all a personal key can read.
 PUBLIC_PATHS = frozenset({
     "/companies", "/companies.csv", "/stats", "/changes", "/sources", "/sectors", "/new-sponsors",
-    "/sitemap/companies", "/jobs", "/jobs/elsewhere",
+    "/sitemap/companies", "/sitemap/jobs", "/jobs", "/jobs/elsewhere",
 })
-PUBLIC_PREFIXES = ("/companies/",)  # /companies/{id} and /companies/{id}/trend
+PUBLIC_PREFIXES = ("/companies/", "/jobs/")  # /companies/{id}, /companies/{id}/trend, /jobs/{id}
 OPEN_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"})
 
 KEY_PREFIX = "lf_"

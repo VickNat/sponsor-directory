@@ -27,7 +27,7 @@ import {
   sourceLabel,
 } from "@/lib/format";
 import { JOB_COUNTRIES, jobsHref, parseJobFilters, postedAgo } from "@/lib/jobs";
-import { companyHref, parseCompanySlug } from "@/lib/slug";
+import { companyHref, jobHref, parseCompanySlug } from "@/lib/slug";
 import { partnersOn, pickPartner } from "@/lib/partners";
 import { getViewer, userApi } from "@/lib/viewer";
 
@@ -44,10 +44,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const url = companyHref(c.id, c.name);
     const description = describe(c);
     return {
-      title: `${c.name} visa sponsorship`,
+      title: `Does ${c.name} sponsor visas?`,
       description,
       alternates: { canonical: url },
-      openGraph: { title: `${c.name}: visa sponsorship`, description, url, type: "website" },
+      openGraph: { title: `Does ${c.name} sponsor visas?`, description, url, type: "website" },
     };
   } catch {
     return { title: "Company not found" };
@@ -422,7 +422,7 @@ async function OpenRoles({ c, country, rolesHref }: { c: CompanyDetail; country:
         {data.items.map((j) => (
           <li key={j.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border py-4">
             <div className="min-w-0">
-              <Link href={jobsHref({ ...base, country: tab, job: j.id })} className="text-base font-semibold hover:text-accent">
+              <Link href={jobHref(j.id, j.title, c.name)} className="text-base font-semibold hover:text-accent">
                 {j.title}
               </Link>
               <p className="mt-0.5 text-[13px] text-muted">

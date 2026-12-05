@@ -6,6 +6,7 @@ import { BrandLink } from "@/components/Brand";
 import { CountryPicker } from "@/components/CountryPicker";
 import { NavLinks, NavLinksStatic } from "@/components/NavLinks";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { LANDING_COUNTRIES, landingHref } from "@/lib/landing";
 import { CONTACT_EMAIL } from "@/lib/legal";
 import { countryName } from "@/lib/format";
 import { NAV } from "@/lib/nav";
@@ -123,6 +124,15 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-ink-border">
+        <p className="mx-auto max-w-[1200px] px-4 pt-6 text-sm sm:px-6">
+          <span className="text-ink-muted">Jobs with visa sponsorship in </span>
+          {LANDING_COUNTRIES.map((c, i) => (
+            <span key={c.code}>
+              {i > 0 && <span aria-hidden="true"> · </span>}
+              <Link href={landingHref(c.code)!} className="text-ink-fg underline-offset-4 hover:underline">{c.short}</Link>
+            </span>
+          ))}
+        </p>
         <p className="mx-auto max-w-[1200px] px-4 py-6 text-xs leading-relaxed sm:px-6">
           A listing means an employer can sponsor, not that it will. Always confirm with the official source.
         </p>
