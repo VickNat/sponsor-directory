@@ -1,21 +1,15 @@
 @import "tailwindcss";
 
-/* `dark:` = the resolved theme is dark: chosen explicitly, or the OS prefers dark and the user
-   hasn't chosen light. */
+/* `dark:` = the visitor picked the dark theme (data-theme="dark" on <html>). */
 @custom-variant dark {
   &:where([data-theme="dark"], [data-theme="dark"] *) {
     @slot;
   }
-  @media (prefers-color-scheme: dark) {
-    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
-      @slot;
-    }
-  }
 }
 
 /* Landfall palette: warm paper, near-black ink, one deep sea-green accent; numbers and codes in
-   mono. Light by default; dark follows the OS unless the user picked a theme (data-theme on
-   <html>, set by ThemeToggle and the inline script in layout.tsx). Text colours meet WCAG AA on
+   mono. Always light unless the visitor picks dark (data-theme on <html>, set by ThemeToggle
+   and the inline script in layout.tsx); the OS setting doesn't switch it. Text colours meet WCAG AA on
    bg, surface and subtle. --ink* is the inverse panel ("Today on Landfall", the footer). --chart
    is validated (lightness band, chroma, 3:1 vs surface) with the dataviz palette validator. */
 :root {
@@ -39,31 +33,6 @@
   --ink-muted: #a9aeb6;
   --ink-border: #2c3036;
   color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #111315;
-    --surface: #171a1d;
-    --subtle: #1f2327;
-    --fg: #ecebe6;
-    --fg-soft: #c9ccd1;
-    --muted: #a2a7ae;
-    --border: #2a2f35;
-    --border-strong: #3a4047;
-    --accent: #7fd1b0;
-    --accent-fg: #0d1412;
-    --accent-soft: #18302a;
-    --positive: #7fd1b0;
-    --danger: #f2a39b;
-    --chart: #4fa987;
-    --chart-muted: #3a4047;
-    --ink: #1d2125;
-    --ink-fg: #ecebe6;
-    --ink-muted: #a2a7ae;
-    --ink-border: #2f353b;
-    color-scheme: dark;
-  }
 }
 
 :root[data-theme="dark"] {

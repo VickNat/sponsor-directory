@@ -2,10 +2,9 @@
 
 type Theme = "light" | "dark";
 
+// Light unless the visitor chose dark (the OS setting doesn't decide).
 function resolvedTheme(): Theme {
-  const explicit = document.documentElement.dataset.theme;
-  if (explicit === "light" || explicit === "dark") return explicit;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
 // Stateless: both icons render and CSS (the `dark:` variant in globals.css) shows the right one,

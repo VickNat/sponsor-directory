@@ -32,10 +32,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f4ee" },
-    { media: "(prefers-color-scheme: dark)", color: "#111315" },
-  ],
+  themeColor: "#f6f4ee", // the site is light unless the visitor picks dark
 };
 
 // Applies a saved light/dark choice before first paint, so there is no flash of the wrong theme.

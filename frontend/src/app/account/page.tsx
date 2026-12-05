@@ -8,6 +8,9 @@ import type { ApiKeyInfo } from "@/app/actions/me";
 import { DeleteAccountButton, SignOutButton } from "@/components/AccountActions";
 import { ApiKeys } from "@/components/ApiKeys";
 import { API_URL } from "@/lib/api";
+
+// The address API-key users call (api.landfall.works once set); the site itself may use another.
+const PUBLIC_API_URL = (process.env.PUBLIC_API_URL || API_URL).replace(/\/$/, "");
 import { authConfigured } from "@/lib/auth-config";
 import { formatDate } from "@/lib/format";
 import { FREE, type MyPlan } from "@/lib/plan";
@@ -70,7 +73,7 @@ async function Account() {
       <section aria-labelledby="api-h" className="mt-14 border-t border-border pt-6">
         <h2 id="api-h" className="eyebrow text-muted">API keys</h2>
         <div className="mt-3">
-          <ApiKeys keys={keys} apiBase={API_URL} perDay={plan?.limits.api_per_day ?? FREE.api_per_day} />
+          <ApiKeys keys={keys} apiBase={PUBLIC_API_URL} perDay={plan?.limits.api_per_day ?? FREE.api_per_day} />
         </div>
       </section>
       <section aria-labelledby="danger-h" className="mt-14 border-t border-border pt-6">

@@ -71,6 +71,7 @@ export default function PricingPage() {
             ["Why do prices depend on where I am?", "So Pro costs about the same share of a salary everywhere. We use the country you’re browsing from, not the one you want to work in."],
             ["Does Pro mean a company will sponsor me?", "No. Nobody can promise that. Pro helps you find and follow the right roles faster; the employer decides on sponsorship."],
             ["Will Free stay free?", "Yes. Searching every job and sponsor, saving roles and tracking applications stay free."],
+            ["Can I get a refund?", "Yes. Ask within 14 days of buying a pass for a full refund, for any reason. Payments and refunds are handled by our reseller Paddle."],
           ].map(([q, a]) => (
             <div key={q}>
               <dt className="font-semibold">{q}</dt>
@@ -120,6 +121,7 @@ async function Plans() {
         </div>
         <p className="mt-3 text-xs text-muted">
           {country ? `Prices for ${countryName(country)}. ` : ""}Charged in your local currency. No automatic renewal.
+          {" "}Full refund within 14 days (<Link href="/refunds" className="underline underline-offset-2 hover:text-fg">Refund Policy</Link>).
         </p>
         <ul className="mt-5 flex-1 space-y-2.5 text-sm">
           {["Everything in Free", `${PRO.alerts} job alerts with daily emails`, `Watch ${PRO.watched} companies`, "No partner links",

@@ -69,7 +69,7 @@ class Settings(BaseSettings):
 
     # Alert emails (`cli alerts digest`). Links in emails point at the site. Sending needs a Resend
     # API key and a verified sender on our own domain; without them the digest is a dry run.
-    site_url: str = "https://sponsor-directory-ttju.vercel.app"
+    site_url: str = "https://landfall.works"
     resend_api_key: str | None = None
     email_from: str | None = None  # e.g. "Landfall <alerts@example.com>"
 

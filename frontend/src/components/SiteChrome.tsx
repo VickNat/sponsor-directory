@@ -6,6 +6,7 @@ import { BrandLink } from "@/components/Brand";
 import { CountryPicker } from "@/components/CountryPicker";
 import { NavLinks, NavLinksStatic } from "@/components/NavLinks";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { CONTACT_EMAIL } from "@/lib/legal";
 import { countryName } from "@/lib/format";
 import { NAV } from "@/lib/nav";
 import { SOURCES } from "@/lib/routes";
@@ -77,6 +78,9 @@ export function SiteFooter() {
           <p className="mt-3 max-w-sm leading-relaxed">
             Jobs at employers that can sponsor your work visa, from official government registers.
           </p>
+          <p className="mt-4">
+            <a href={`mailto:${CONTACT_EMAIL}`} className="text-ink-fg underline-offset-4 hover:underline">{CONTACT_EMAIL}</a>
+          </p>
         </div>
         <div>
           <h2 className="eyebrow text-ink-muted">Landfall</h2>
@@ -88,18 +92,13 @@ export function SiteFooter() {
                 </Link>
               </li>
             ))}
-            {process.env.NEXT_PUBLIC_AUTH_ENABLED === "1" && (
-              <li>
-                <Link href="/pricing" className="text-ink-fg underline-offset-4 hover:underline">
-                  Pricing
+            {[["/terms", "Terms"], ["/refunds", "Refunds"], ["/privacy", "Privacy"]].map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="text-ink-fg underline-offset-4 hover:underline">
+                  {label}
                 </Link>
               </li>
-            )}
-            <li>
-              <Link href="/privacy" className="text-ink-fg underline-offset-4 hover:underline">
-                Privacy
-              </Link>
-            </li>
+            ))}
             {process.env.NEXT_PUBLIC_PARTNERS === "1" && (
               <li>
                 <Link href="/partners" className="text-ink-fg underline-offset-4 hover:underline">
