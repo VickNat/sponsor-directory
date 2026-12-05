@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     # e.g. Neon's *direct* connection string. Keep it in backend/.env (git-ignored).
     sync_target_url: str | None = None
 
+    # API access. With FRONTEND_API_KEY set, every endpoint except /health and the docs needs
+    # either that key (the website's server sends it as ?_k=) or a personal API key (X-API-Key
+    # header, made on the account page), which is rate-limited. Unset: the API is open (local dev).
+    frontend_api_key: str | None = None
+    api_key_per_minute: int = 60
+    api_key_per_day: int = 1000
+    # CSV export rows for personal API keys and free accounts (Pro gets the full 10,000; P6).
+    csv_free_rows: int = 500
+
     # Alert emails (`cli alerts digest`). Links in emails point at the site. Sending needs a Resend
     # API key and a verified sender on our own domain; without them the digest is a dry run.
     site_url: str = "https://sponsor-directory-ttju.vercel.app"

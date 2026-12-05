@@ -5,7 +5,7 @@ import { parseFilters } from "@/lib/format";
 
 /**
  * The directory's current results as a CSV download: same query string as the home page
- * (/?tech=1&country=GB → /export.csv?tech=1&country=GB), up to the API's 10,000-row cap.
+ * (/?tech=1&country=GB → /export.csv?tech=1&country=GB), up to FREE_CSV_ROWS rows (Pro: more, P6).
  * Proxied so the browser never needs the API's URL.
  */
 export async function GET(request: NextRequest) {

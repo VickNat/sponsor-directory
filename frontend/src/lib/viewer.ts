@@ -2,7 +2,7 @@ import "server-only";
 
 import { cookies, headers } from "next/headers";
 
-import { API_URL } from "@/lib/api";
+import { apiHref } from "@/lib/api";
 import { authConfigured } from "@/lib/auth-config";
 
 export type Viewer = { token: string; user: { id: string; name: string; email: string; image?: string | null } };
@@ -30,7 +30,7 @@ export class UserApiError extends Error {
 
 /** Call the API as the viewer. Personal data: never cached anywhere. */
 export async function userApi<T>(viewer: Viewer, method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(API_URL + path, {
+  const res = await fetch(apiHref(path), {
     method,
     cache: "no-store",
     headers: { Authorization: `Bearer ${viewer.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },

@@ -16,6 +16,8 @@ jobs:
     env:
       SITE: https://sponsor-directory-ttju.vercel.app
       API: https://sponsor-directory-sigma.vercel.app
+      # The website's API key (the API's FRONTEND_API_KEY), once the API requires one.
+      API_KEY: ${{ secrets.FRONTEND_API_KEY }}
     steps:
       - name: Pages and API calls
         run: |
@@ -34,5 +36,6 @@ jobs:
           echo "== API"
           for q in "/jobs?page_size=25" "/jobs?page_size=1&sponsorship=offered" "/companies?page_size=25&scope=notable" \
                    "/companies/501" "/new-sponsors?days=7&limit=100" "/sources" "/health"; do
-            measure "$API$q" "api$q"
+            sep="?"; case "$q" in *\?*) sep="&";; esac
+            measure "$API$q${API_KEY:+${sep}_k=$API_KEY}" "api$q"
           done

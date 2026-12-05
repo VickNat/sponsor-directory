@@ -674,3 +674,32 @@ class PartnerClick(Base):
 
     __table_args__ = (PrimaryKeyConstraint("day", "partner", "placement", "country", name="pk_partner_clicks"),)
 
+
+class ApiKey(Base):
+    """A personal API key. Only its SHA-256 hash is kept; `prefix` identifies it in lists."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(64))
+    prefix: Mapped[str] = mapped_column(String(16))
+    key_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+    __table_args__ = (Index("ix_api_keys_user", "user_id"), UniqueConstraint("key_hash", name="uq_api_keys_hash"))
+
+
+class RateCounter(Base):
+    """Requests in one fixed window (a minute or a day) for one bucket (e.g. "key:12:min")."""
+
+    __tablename__ = "rate_counters"
+
+    bucket: Mapped[str] = mapped_column(String(80))
+    window_start: Mapped[datetime] = mapped_column(UTCDateTime())
+    count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+    __table_args__ = (PrimaryKeyConstraint("bucket", "window_start", name="pk_rate_counters"),)
+

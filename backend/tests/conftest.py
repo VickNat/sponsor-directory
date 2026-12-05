@@ -3,6 +3,8 @@ import os
 # Before any app import: tests must never start the real scheduler or touch backend/data/.
 os.environ["SCHEDULER_ENABLED"] = "false"
 os.environ["DATABASE_URL"] = "sqlite://"
+# The API's access gate is off unless a test turns it on (backend/.env may set a key locally).
+os.environ["FRONTEND_API_KEY"] = ""
 
 from pathlib import Path  # noqa: E402
 

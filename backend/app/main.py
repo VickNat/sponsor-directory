@@ -13,16 +13,11 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api import alerts, auth, companies, jobs, me, new_sponsors, partners
+from app.api import access, alerts, auth, companies, jobs, me, new_sponsors, partners
 from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db import SessionLocal
 
-CACHEABLE_PATHS = frozenset({
-    "/companies", "/companies.csv", "/stats", "/changes", "/sources", "/sectors", "/new-sponsors",
-    "/sitemap/companies", "/jobs", "/jobs/elsewhere",
-})
-CACHEABLE_PREFIXES = ("/companies/",)  # /companies/{id} and /companies/{id}/trend
 
 DESCRIPTION = (
     "Directory of companies **licensed to sponsor work visas**. "
@@ -90,19 +85,25 @@ def create_app(
     async def cdn_cache_headers(request: Request, call_next):
         # Directory reads are identical for everyone and change daily: let the CDN (Vercel's
         # edge) serve repeats. Browsers revalidate (max-age=0); ops endpoints are never cached.
+        # Personal API keys never get CDN-cached answers: a cached copy would also be served to
+        # requests without a key.
         response = await call_next(request)
+        caller = getattr(request.state, "caller", "open")
         if (
             cache_control
             and request.method == "GET"
             and response.status_code == 200
-            and (request.url.path in CACHEABLE_PATHS
-                 or request.url.path.startswith(CACHEABLE_PREFIXES))
+            and access.is_public(request.url.path)
         ):
-            response.headers["Cache-Control"] = cache_control
+            response.headers["Cache-Control"] = cache_control if caller != "key" else "private, max-age=60"
         elif request.url.path.startswith("/health"):
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    # Added last, so it runs first: nothing below it sees a request it turns away.
+    app.middleware("http")(access.gate)
+
+    app.include_router(access.router)
     app.include_router(companies.router)
     app.include_router(new_sponsors.router)
     app.include_router(jobs.router)

@@ -4,6 +4,18 @@
 import { cache } from "react";
 
 export const API_URL = (process.env.API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+// The website's own API key (server-only; the API's FRONTEND_API_KEY). Sent as ?_k= so the API's
+// CDN caches responses per key: see the backend's app/api/access.py.
+const SITE_KEY = process.env.API_KEY ?? "";
+
+/** Rows a CSV download may have: everyone for now; Pro gets the API's full 10,000 (P6). */
+export const FREE_CSV_ROWS = 500;
+
+/** An API URL with the website's key, for server-side fetches. */
+export function apiHref(path: string): string {
+  if (!SITE_KEY) return API_URL + path;
+  return API_URL + path + (path.includes("?") ? "&" : "?") + "_k=" + encodeURIComponent(SITE_KEY);
+}
 
 export type Licence = {
   visa_route: string;
@@ -295,7 +307,7 @@ export class ApiError extends Error {
 type Params = Record<string, string | number | string[] | undefined>;
 
 function apiUrl(path: string, params: Params = {}): URL {
-  const url = new URL(API_URL + path);
+  const url = new URL(apiHref(path));
   for (const [k, v] of Object.entries(params)) {
     for (const one of Array.isArray(v) ? v : [v]) {
       if (one !== undefined && one !== "") url.searchParams.append(k, String(one));
@@ -353,7 +365,7 @@ function companyParams(f: Filters): Params {
 
 /** The filtered list as CSV, straight from the API (fetch it server-side; see app/export.csv). */
 export async function fetchCompaniesCsv(f: Filters): Promise<Response> {
-  return fetch(apiUrl("/companies.csv", companyParams(f)), { cache: "no-store" });
+  return fetch(apiUrl("/companies.csv", { ...companyParams(f), limit: FREE_CSV_ROWS }), { cache: "no-store" });
 }
 
 export const api = {

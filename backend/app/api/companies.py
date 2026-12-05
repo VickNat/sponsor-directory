@@ -14,7 +14,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import ColumnElement, Select, case, false, func, or_, select, union
 from sqlalchemy.orm import Session
 
@@ -358,14 +358,21 @@ def _cell(value: object) -> str:
 
 @router.get("/companies.csv", response_class=Response,
             responses={200: {"content": {"text/csv": {}}}})
-def export_companies(session: SessionDep, f: ListQueryDep):
-    """The /companies results (same filters and sort) as CSV, up to 10,000 rows.
+def export_companies(
+    request: Request, session: SessionDep, f: ListQueryDep,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_EXPORT, description="Most rows to return")] = None,
+):
+    """The /companies results (same filters and sort) as CSV: up to 500 rows with a personal API
+    key, up to 10,000 for the website (which applies each account's own limit).
 
-    X-Total-Count is the number of matches; when it is above 10,000, X-Truncated is "true".
+    X-Total-Count is the number of matches; when the file holds fewer, X-Truncated is "true".
     """
+    settings = request.app.state.settings
+    cap = settings.csv_free_rows if getattr(request.state, "caller", "open") == "key" else MAX_EXPORT
+    rows = min(limit or cap, cap)
     stmt, conds, year = _filtered(session, f)
     total = _count(session, conds)
-    companies = list(session.scalars(stmt.limit(MAX_EXPORT))) if total else []
+    companies = list(session.scalars(stmt.limit(rows))) if total else []
     websites = {c.id: c.website for c in companies}
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\r\n")
@@ -382,7 +389,7 @@ def export_companies(session: SessionDep, f: ListQueryDep):
         headers={
             "Content-Disposition": 'attachment; filename="landfall-companies.csv"',
             "X-Total-Count": str(total),
-            "X-Truncated": "true" if total > MAX_EXPORT else "false",
+            "X-Truncated": "true" if total > rows else "false",
             "Access-Control-Expose-Headers": "X-Total-Count, X-Truncated",
         },
     )

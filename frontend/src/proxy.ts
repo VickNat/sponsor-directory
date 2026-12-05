@@ -4,6 +4,7 @@ import { COUNTRY_COOKIE, parsePref } from "@/lib/prefs";
 import { companySlug } from "@/lib/slug";
 
 const API_URL = (process.env.API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
+const SITE_KEY = process.env.API_KEY ? `?_k=${encodeURIComponent(process.env.API_KEY)}` : "";
 
 /**
  * Old company links (/companies/123, before names were in URLs) get a permanent redirect to
@@ -30,7 +31,7 @@ export async function proxy(request: NextRequest) {
   }
   const id = request.nextUrl.pathname.split("/")[2];
   try {
-    const res = await fetch(`${API_URL}/companies/${id}`);
+    const res = await fetch(`${API_URL}/companies/${id}${SITE_KEY}`);
     if (!res.ok) return NextResponse.next();
     const { name } = (await res.json()) as { name: string };
     const url = request.nextUrl.clone();

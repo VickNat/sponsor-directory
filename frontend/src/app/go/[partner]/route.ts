@@ -1,6 +1,6 @@
 import { after, type NextRequest } from "next/server";
 
-import { API_URL } from "@/lib/api";
+import { apiHref } from "@/lib/api";
 import { PARTNERS } from "@/lib/partners";
 
 const BOT = /bot|crawl|spider|slurp|preview|fetch|monitor|curl|wget|python|headless/i;
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const country = request.nextUrl.searchParams.get("c") ?? "";
   if (!BOT.test(request.headers.get("user-agent") ?? "")) {
     after(() =>
-      fetch(`${API_URL}/partners/click`, {
+      fetch(apiHref("/partners/click"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ partner: partner.key, placement, country }),

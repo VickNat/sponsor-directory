@@ -60,3 +60,13 @@ export async function inboxCount(): Promise<number> {
   const r = await run((v) => userApi<{ new: number }>(v, "GET", "/me/inbox/count"));
   return r.ok ? (r.data?.new ?? 0) : 0;
 }
+
+export type ApiKeyInfo = { id: number; name: string; prefix: string; created_at: string; last_used_at: string | null };
+
+export async function createApiKey(name: string) {
+  return run((v) => userApi<ApiKeyInfo & { key: string }>(v, "POST", "/me/api-keys", { name }));
+}
+
+export async function revokeApiKey(keyId: number) {
+  return run((v) => userApi<undefined>(v, "DELETE", `/me/api-keys/${keyId}`));
+}

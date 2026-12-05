@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { API_URL, type Job } from "@/lib/api";
+import { apiHref, type Job } from "@/lib/api";
 import { countryShort } from "@/lib/format";
 
 const esc = (s: string) =>
@@ -10,7 +10,7 @@ const esc = (s: string) =>
  * key (no session: feed readers can't sign in), so it isn't indexed or cached publicly. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const res = await fetch(`${API_URL}/feeds/alerts/${encodeURIComponent(token)}`, { cache: "no-store" }).catch(() => null);
+  const res = await fetch(apiHref(`/feeds/alerts/${encodeURIComponent(token)}`), { cache: "no-store" }).catch(() => null);
   if (!res || res.status === 404) return new Response("No such feed", { status: 404 });
   if (!res.ok) return new Response("Feed temporarily unavailable", { status: 502 });
   const feed = (await res.json()) as { label: string; items: Job[] };

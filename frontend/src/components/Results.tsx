@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CountryBadges, ListBadges } from "@/components/Badges";
 import { Monogram } from "@/components/Monogram";
 import { RouteChip } from "@/components/RouteInfo";
-import { ApiError, api, MAX_EXPORT, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
+import { ApiError, api, FREE_CSV_ROWS, PAGE_SIZE, type CompanySummary, type Filters } from "@/lib/api";
 import { countryName, directoryHref, filtersToQuery, formatNumber } from "@/lib/format";
 import { jobsHref } from "@/lib/jobs";
 import { companyHref } from "@/lib/slug";
@@ -87,7 +87,7 @@ export async function Results({ filters }: { filters: Filters }) {
             <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" />
           </svg>
           Download CSV
-          {data.total > MAX_EXPORT && <span className="font-normal text-muted"> (first {formatNumber(MAX_EXPORT)})</span>}
+          {data.total > FREE_CSV_ROWS && <span className="font-normal text-muted"> (first {formatNumber(FREE_CSV_ROWS)})</span>}
         </a>
       </div>
 
