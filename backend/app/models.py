@@ -497,6 +497,9 @@ class Job(Base):
     sponsorship: Mapped[str | None] = mapped_column(String(16))
     sponsorship_note: Mapped[str | None] = mapped_column(String(320))
     relocation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # From the title (app.jobs.roles): software | data | infra | ... and intern | entry | mid | senior | lead.
+    role_type: Mapped[str | None] = mapped_column(String(16))
+    level: Mapped[str | None] = mapped_column(String(8))
     first_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
@@ -505,6 +508,8 @@ class Job(Base):
         Index("ix_jobs_company", "company_id"),
         Index("ix_jobs_posted", "posted_at"),
         Index("ix_jobs_first_seen", "first_seen"),
+        Index("ix_jobs_role_type", "role_type"),
+        Index("ix_jobs_level", "level"),
     )
 
 
@@ -642,6 +647,8 @@ class JobAlert(Base):
     sponsorship: Mapped[str] = mapped_column(String(16), default="likely")
     remote: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     relocation: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    role_type: Mapped[str | None] = mapped_column(String(16))
+    level: Mapped[str | None] = mapped_column(String(8))
     email: Mapped[str] = mapped_column(String(8), default="daily")
     token: Mapped[str] = mapped_column(String(64), unique=True)  # private RSS feed, email unsubscribe
     seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

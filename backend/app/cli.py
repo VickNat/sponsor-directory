@@ -36,6 +36,9 @@
     uv run python -m app.cli plans grant someone@example.com --days 30   # adds to a running pass
     uv run python -m app.cli plans revoke someone@example.com | plans list | plans waitlist
 
+  Usage:
+    uv run python -m app.cli stats              # accounts, weekly retention, what people use
+
   Production:
     uv run python -m app.cli sync --dry-run     # copy review decisions + USCIS data to
     uv run python -m app.cli sync               #   SYNC_TARGET_URL (backend/.env); its next map
@@ -591,6 +594,51 @@ def cmd_plans(args: argparse.Namespace) -> int:
         return 0
 
 
+def cmd_stats(args: argparse.Namespace) -> int:
+    """Accounts and retention, from our own tables (cookie-free analytics can't see returning people)."""
+    from datetime import timedelta
+
+    from sqlalchemy import text
+
+    from app.api.auth import _as_utc
+    from app.db import SessionLocal
+    from app.models import utcnow
+
+    now = utcnow()
+    week, month = now - timedelta(days=7), now - timedelta(days=30)
+    with SessionLocal() as s:
+        users = {uid: _as_utc(c) for uid, c in s.execute(text("SELECT id, created_at FROM auth_user"))}
+        seen = {}  # last activity per user: a session is refreshed once a day while in use
+        for uid, u in s.execute(text("SELECT user_id, updated_at FROM auth_session")):
+            t = _as_utc(u)
+            if t and (uid not in seen or t > seen[uid]):
+                seen[uid] = t
+
+        def count(sql: str) -> int:
+            return s.execute(text(sql)).scalar() or 0
+
+        made = {
+            "saved roles": count("SELECT count(*) FROM saved_jobs"),
+            "  applied or further": count("SELECT count(*) FROM saved_jobs WHERE status != 'saved'"),
+            "job alerts": count("SELECT count(*) FROM job_alerts"),
+            "watched companies": count("SELECT count(*) FROM watched_companies"),
+            "API keys": count("SELECT count(*) FROM api_keys WHERE revoked_at IS NULL"),
+            "Pro waitlist": count("SELECT count(*) FROM pro_waitlist"),
+            "partner clicks (all time)": count("SELECT coalesce(sum(clicks), 0) FROM partner_clicks"),
+        }
+    new_week = sum(1 for c in users.values() if c and c >= week)
+    active_week = {u for u, t in seen.items() if t >= week}
+    older = {u for u, c in users.items() if c and c < week}
+    returning = len(active_week & older)
+    print(f"Accounts: {len(users)} ({new_week} new in 7 days)")
+    print(f"Active in 7 days: {len(active_week)}; in 30 days: {sum(1 for t in seen.values() if t >= month)}")
+    print(f"Returning (signed up over a week ago, active this week): {returning} of {len(older)}"
+          + (f" ({100 * returning / len(older):.0f}%)" if older else ""))
+    for k, v in made.items():
+        print(f"  {k:<28} {v:>6,}")
+    return 0
+
+
 def cmd_links(args: argparse.Namespace) -> int:
     from app.config import get_settings
     from app.entities import links
@@ -769,6 +817,8 @@ def main(argv: list[str] | None = None) -> int:
     p_plans.add_argument("email", nargs="?")
     p_plans.add_argument("--days", type=int, default=30, help="pass length; 0 = no end")
     p_plans.set_defaults(func=cmd_plans)
+
+    sub.add_parser("stats", help="accounts, retention and feature use").set_defaults(func=cmd_stats)
 
     p_links = sub.add_parser("links", help="company websites (Wikidata) and curated link checks")
     p_links.add_argument("action", choices=["websites", "check"])

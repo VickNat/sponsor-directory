@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.entities.normalize import company_key
 from app.jobs import ats
 from app.jobs.locations import ordered
+from app.jobs.roles import classify_role
 from app.jobs.sponsorship import classify
 from app.models import CanonicalCompany, CompanyAlias, HiddenJob, Job, JobBoard, SavedJob, utcnow
 
@@ -135,6 +136,7 @@ def _apply(session: Session, board: JobBoard, postings: list[ats.Posting], repor
         j.salary_currency = (p.salary_currency or "")[:3] or None
         j.salary_interval = p.salary_interval
         j.sponsorship, j.sponsorship_note, j.relocation = classify(p.text)
+        j.role_type, j.level = classify_role(j.title, j.department)
         j.last_seen = now
     if existing:
         forget_jobs(session, Job.id.in_([j.id for j in existing.values()]))

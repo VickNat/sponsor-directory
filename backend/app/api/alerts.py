@@ -18,6 +18,7 @@ from app.api.auth import UserDep
 from app.api.deps import SessionDep, parse_country
 from app.api.jobs import job_conditions, job_out
 from app.jobs.locations import ORDER
+from app.jobs.roles import LEVELS, ROLE_TYPES
 from app.models import CanonicalCompany, HiddenJob, Job, JobAlert, WatchedCompany, utcnow
 from app.plans import plan_for
 from app.search import normalise_term
@@ -33,7 +34,8 @@ SPONSOR_LABEL = {"likely": "Can sponsor", "offered": "Says it sponsors", "any": 
 
 
 def alert_label(a: JobAlert) -> str:
-    parts = [f"“{a.q}”" if a.q else None, COUNTRY_LABEL.get(a.country or "", "Anywhere"),
+    parts = [f"“{a.q}”" if a.q else None, ROLE_TYPES.get(a.role_type or ""), LEVELS.get(a.level or ""),
+             COUNTRY_LABEL.get(a.country or "", "Anywhere"),
              SEGMENT_LABEL.get(a.segment or ""), "Remote" if a.remote else None,
              "Relocation" if a.relocation else None, SPONSOR_LABEL[a.sponsorship]]
     return " · ".join(p for p in parts if p)
@@ -41,7 +43,7 @@ def alert_label(a: JobAlert) -> str:
 
 def alert_conditions(a: JobAlert, since: datetime | None = None) -> list[ColumnElement[bool]]:
     return job_conditions(q=a.q, country=a.country, segment=a.segment, company=None, sponsorship=a.sponsorship,
-                          remote=a.remote, relocation=a.relocation, since=since)
+                          remote=a.remote, relocation=a.relocation, since=since, role_type=a.role_type, level=a.level)
 
 
 def _not_hidden(user_id: str) -> ColumnElement[bool]:
@@ -68,7 +70,7 @@ def new_for_alert(session: Session, a: JobAlert, since: datetime | None = None) 
 def _out(session: Session, a: JobAlert, new: int | None = None) -> schemas.AlertOut:
     return schemas.AlertOut(
         id=a.id, q=a.q, country=a.country, segment=a.segment, sponsorship=a.sponsorship, remote=a.remote,
-        relocation=a.relocation, label=alert_label(a), email=a.email, token=a.token, seen_at=a.seen_at,
+        relocation=a.relocation, role_type=a.role_type, level=a.level, label=alert_label(a), email=a.email, token=a.token, seen_at=a.seen_at,
         created_at=a.created_at, new=_count(session, new_for_alert(session, a)) if new is None else new,
     )
 
@@ -104,7 +106,8 @@ def create_alert(body: schemas.AlertFilters, request: Request, user: UserDep, se
     plan = plan_for(session, user.id, request.app.state.settings)
     cc = parse_country(body.country)
     f = dict(q=normalise_term(body.q) or None, country=cc if cc in ORDER else None, segment=body.segment,
-             sponsorship=body.sponsorship, remote=body.remote, relocation=body.relocation)
+             sponsorship=body.sponsorship, remote=body.remote, relocation=body.relocation, role_type=body.role_type,
+             level=body.level)
     mine = _alerts(session, user.id)
     def same(a: JobAlert) -> bool:
         return (a.q or "").lower() == (f["q"] or "").lower() and all(

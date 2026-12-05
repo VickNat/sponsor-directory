@@ -78,6 +78,7 @@ def _jobs_url(site: str, a: JobAlert, since: datetime) -> str:
     p = {"q": a.q, "country": a.country or "all", "tech": ("1" if a.segment == "tech" else a.segment),
          "sponsor": None if a.sponsorship == "likely" else a.sponsorship,
          "remote": "1" if a.remote else None, "relocation": "1" if a.relocation else None,
+         "role": a.role_type, "level": a.level,
          "since": since.isoformat(timespec="seconds")}
     return f"{site}/jobs?{urlencode({k: v for k, v in p.items() if v})}"
 

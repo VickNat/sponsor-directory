@@ -327,6 +327,8 @@ class JobOut(BaseModel):
     url: str  # the posting on the company's own board: apply there
     posted_at: datetime | None
     first_seen: datetime  # when we first saw it on the board ("new since your last visit")
+    role_type: str | None = None  # software | data | infra | hardware | product | design | sales | marketing | business | other
+    level: str | None = None  # intern | entry | mid | senior | lead
     salary: JobSalary | None
     sponsorship: str | None  # what the posting says: offered | not_offered | unclear | None (silent)
     sponsorship_note: str | None  # the sentence that says it
@@ -415,6 +417,9 @@ class AlertFilters(BaseModel):
     sponsorship: Literal["likely", "offered", "any"] = "likely"
     remote: bool = False
     relocation: bool = False
+    role_type: Literal["software", "data", "infra", "hardware", "product", "design", "sales", "marketing", "business",
+                       "other"] | None = None
+    level: Literal["intern", "entry", "mid", "senior", "lead"] | None = None
 
 
 class AlertOut(AlertFilters):

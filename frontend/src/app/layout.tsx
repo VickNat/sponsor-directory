@@ -38,16 +38,32 @@ export const viewport: Viewport = {
 // Applies a saved light/dark choice before first paint, so there is no flash of the wrong theme.
 const themeScript = `try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
 
+const CF_BEACON = process.env.NEXT_PUBLIC_CF_BEACON_TOKEN;
+
+// Tells search engines the site's name ("Landfall", not the domain) and who publishes it.
+const siteJsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", name: "Landfall", alternateName: "landfall.works", url: `${SITE_URL}/` },
+    { "@type": "Organization", name: "Landfall", url: `${SITE_URL}/`, logo: `${SITE_URL}/icon.svg` },
+  ],
+});
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" suppressHydrationWarning className={`${inter.variable} ${newsreader.variable} ${plexMono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
       </head>
       <body className="flex min-h-screen flex-col bg-bg font-sans text-[15px] text-fg antialiased">
         <SiteHeader />
         <main className="flex-1">{children}</main>
         <SiteFooter />
+        {CF_BEACON && (
+          // Cloudflare Web Analytics: free, cookie-free page views (no consent banner needed).
+          <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_BEACON })} />
+        )}
       </body>
     </html>
   );

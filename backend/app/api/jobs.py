@@ -24,6 +24,8 @@ from app.models import CanonicalCompany, Job, JobBoard, SponsorshipSignal
 from app.search import escape_like, normalise_term
 
 router = APIRouter(tags=["jobs"])
+RoleType = Literal["software", "data", "infra", "hardware", "product", "design", "sales", "marketing", "business", "other"]
+Level = Literal["intern", "entry", "mid", "senior", "lead"]
 Company = CanonicalCompany
 
 
@@ -33,9 +35,14 @@ def _licensed(cc: str) -> ColumnElement[bool]:
 
 def job_conditions(
     *, q: str | None, country: str | None, segment: str | None, company: int | None, sponsorship: str,
-    remote: bool, relocation: bool, since: datetime | None = None,
+    remote: bool, relocation: bool, since: datetime | None = None, role_type: str | None = None,
+    level: str | None = None,
 ) -> list[ColumnElement[bool]]:
     conds: list[ColumnElement[bool]] = []
+    if role_type:
+        conds.append(Job.role_type == role_type)
+    if level:
+        conds.append(Job.level == level)
     if since is not None:
         conds.append(Job.first_seen > since)
     if q:
@@ -71,6 +78,7 @@ def job_out(j: Job, c: CanonicalCompany) -> schemas.JobOut:
     return schemas.JobOut(
         id=j.id, title=j.title, department=j.department, location=j.location, countries=countries,
         workplace=j.workplace, url=j.url, posted_at=j.posted_at, first_seen=j.first_seen, salary=salary,
+        role_type=j.role_type, level=j.level,
         sponsorship=j.sponsorship, sponsorship_note=j.sponsorship_note, relocation=j.relocation,
         licensed_in=[x for x in countries if x in sponsors],
         company=schemas.JobCompany(id=c.id, name=c.canonical_name, is_tech=c.is_tech, segment=c.tech_segment),
@@ -88,6 +96,8 @@ def list_jobs(
     remote: bool = False,
     relocation: Annotated[bool, Query(description="The posting mentions relocation support")] = False,
     since: Annotated[datetime | None, Query(description="Only roles first seen after this time")] = None,
+    role_type: Annotated[RoleType | None, Query(description="Kind of role, from the title")] = None,
+    level: Annotated[Level | None, Query(description="Seniority, from the title")] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=50)] = 25,
 ):
@@ -96,7 +106,7 @@ def list_jobs(
     cc = parse_country(country)
     cc = cc if cc in ORDER else None
     args = dict(q=normalise_term(q), segment=segment, company=company, sponsorship=sponsorship,
-                remote=remote, relocation=relocation, since=since)
+                remote=remote, relocation=relocation, since=since, role_type=role_type, level=level)
     base = select(func.count()).select_from(Job).join(Company, Company.id == Job.company_id)
 
     conds = job_conditions(country=cc, **args)
