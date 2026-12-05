@@ -29,6 +29,9 @@
     uv run python -m app.cli alerts digest      # dry run: print the emails that are due
     uv run python -m app.cli alerts digest --send
 
+  Partner links:
+    uv run python -m app.cli partners stats --days 30   # clicks per partner and placement
+
   Production:
     uv run python -m app.cli sync --dry-run     # copy review decisions + USCIS data to
     uv run python -m app.cli sync               #   SYNC_TARGET_URL (backend/.env); its next map
@@ -528,6 +531,18 @@ def cmd_alerts(args: argparse.Namespace) -> int:
     return 1 if r.failed else 0
 
 
+def cmd_partners(args: argparse.Namespace) -> int:
+    from app.api.partners import click_stats
+    from app.db import SessionLocal
+
+    with SessionLocal() as s:
+        rows = click_stats(s, args.days)
+    for partner, placement, n in rows:
+        print(f"  {partner:<20} {placement:<16} {n:>6,}")
+    print(f"{sum(r[2] for r in rows):,} partner clicks in the last {args.days} days")
+    return 0
+
+
 def cmd_links(args: argparse.Namespace) -> int:
     from app.config import get_settings
     from app.entities import links
@@ -695,6 +710,11 @@ def main(argv: list[str] | None = None) -> int:
     p_alerts.add_argument("action", choices=["digest"])
     p_alerts.add_argument("--send", action="store_true", help="really send (needs RESEND_API_KEY, EMAIL_FROM)")
     p_alerts.set_defaults(func=cmd_alerts)
+
+    p_partners = sub.add_parser("partners", help="partner link clicks")
+    p_partners.add_argument("action", choices=["stats"])
+    p_partners.add_argument("--days", type=int, default=30)
+    p_partners.set_defaults(func=cmd_partners)
 
     p_links = sub.add_parser("links", help="company websites (Wikidata) and curated link checks")
     p_links.add_argument("action", choices=["websites", "check"])

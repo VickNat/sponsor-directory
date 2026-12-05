@@ -117,13 +117,13 @@ function ApplyLinks({ job: j, extra }: { job: Job; extra?: React.ReactNode }) {
         href={j.url}
         target="_blank"
         rel="noopener"
-        className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-[10px] bg-accent px-5 font-semibold text-accent-fg hover:opacity-90"
+        className={`inline-flex h-12 items-center justify-center gap-2 rounded-[10px] bg-accent px-5 font-semibold text-accent-fg hover:opacity-90 ${extra ? "basis-full" : "flex-1"}`}
       >
         Apply on {j.company.name}’s site
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>
         <span className="sr-only">(opens in a new tab)</span>
       </a>
-      <Link href={companyHref(j.company.id, j.company.name)} className="inline-flex h-12 items-center rounded-[10px] border border-border-strong px-4 font-semibold text-fg hover:border-fg/40">
+      <Link href={companyHref(j.company.id, j.company.name)} className={`inline-flex h-12 items-center justify-center rounded-[10px] border border-border-strong px-4 font-semibold text-fg hover:border-fg/40 ${extra ? "flex-1" : ""}`}>
         Company
       </Link>
       {extra}
@@ -132,9 +132,10 @@ function ApplyLinks({ job: j, extra }: { job: Job; extra?: React.ReactNode }) {
 }
 
 /** The selected role in full: on wide screens beside the list, on phones under its row. */
-/** `save` and `hide` are the signed-in controls (SaveControls), passed in by the page. */
-export function JobPreview({ job: j, compact = false, save, hide }: {
-  job: Job; compact?: boolean; save?: React.ReactNode; hide?: React.ReactNode;
+/** `save` and `hide` are the signed-in controls (SaveControls), and `partner` a PartnerCard,
+ * all passed in by the page. */
+export function JobPreview({ job: j, compact = false, save, hide, partner }: {
+  job: Job; compact?: boolean; save?: React.ReactNode; hide?: React.ReactNode; partner?: React.ReactNode;
 }) {
   const facts = [
     { label: "Licensed to sponsor in", value: j.licensed_in.length ? j.licensed_in.map(countryShort).join(" · ") : "None on record", mono: true },
@@ -171,6 +172,7 @@ export function JobPreview({ job: j, compact = false, save, hide }: {
         <span>From {j.company.name}’s own job board, checked daily.</span>
         {hide}
       </p>
+      {partner}
     </article>
   );
 }

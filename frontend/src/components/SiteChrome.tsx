@@ -93,6 +93,13 @@ export function SiteFooter() {
                 Privacy
               </Link>
             </li>
+            {process.env.NEXT_PUBLIC_PARTNERS === "1" && (
+              <li>
+                <Link href="/partners" className="text-ink-fg underline-offset-4 hover:underline">
+                  Partners
+                </Link>
+              </li>
+            )}
           </ul>
         </div>
         <div>

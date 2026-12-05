@@ -9,11 +9,12 @@ Both companies and licences are soft-deleted: when they disappear from the sourc
 """
 
 import enum
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -658,3 +659,18 @@ class HiddenJob(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     __table_args__ = (PrimaryKeyConstraint("user_id", "job_id", name="pk_hidden_jobs"),)
+
+
+class PartnerClick(Base):
+    """Clicks on a partner link per day, placement and country. Counts only, nothing personal."""
+
+    __tablename__ = "partner_clicks"
+
+    day: Mapped[date] = mapped_column(Date)
+    partner: Mapped[str] = mapped_column(String(32))
+    placement: Mapped[str] = mapped_column(String(32))
+    country: Mapped[str] = mapped_column(String(2), default="", server_default="")
+    clicks: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+    __table_args__ = (PrimaryKeyConstraint("day", "partner", "placement", "country", name="pk_partner_clicks"),)
+

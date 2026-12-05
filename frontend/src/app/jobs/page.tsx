@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
 import { JobsMemory } from "@/components/JobsMemory";
 import { JobPreview, JobRow } from "@/components/JobBoard";
 import { Monogram } from "@/components/Monogram";
+import { PartnerCard } from "@/components/PartnerCard";
 import { AlertButton, HideJobButton, SaveJobButton } from "@/components/SaveControls";
 import { ErrorPanel } from "@/components/Results";
 import { type Alert, type AlertFilters, api, ApiError, type CareersSite, type Job, type JobFilters, type JobSponsorship, type JobsPage, type Marks } from "@/lib/api";
 import { authConfigured } from "@/lib/auth-config";
 import { countryInText, countryName, countryShort, formatDate, formatNumber, SEGMENTS, segmentShort } from "@/lib/format";
 import { alertFilters, JOB_COUNTRIES, jobsHref, parseJobFilters } from "@/lib/jobs";
+import { partnersOn, pickPartner } from "@/lib/partners";
 import { lastVisitSince, preferredCountry } from "@/lib/prefs-server";
 import { companyHref } from "@/lib/slug";
 import { getViewer, userApi } from "@/lib/viewer";
@@ -32,6 +34,7 @@ const SPONSORSHIP: { key: JobSponsorship; label: string; hint: string }[] = [
   { key: "any", label: "All roles", hint: "Including roles that can’t sponsor" },
 ];
 const PAGE = 25;
+const LIST_PARTNER_AT = 6; // one partner row, after the sixth role
 const EMPTY_MARKS: Marks = { saved: {}, hidden: [], watched: [] };
 
 const sameSearch = (a: AlertFilters, b: AlertFilters) =>
@@ -75,13 +78,19 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
   const isNew = (j: Job) => !f.since && newSince !== null && Date.parse(j.first_seen) > newSince;
   const hiddenOnPage = data.items.filter((j) => marks.hidden.includes(j.id)).length;
   const items = data.items.filter((j) => !marks.hidden.includes(j.id));
-  const controls = (j: Job) =>
-    authConfigured
+  const showPartners = partnersOn(viewer);
+  const controls = (j: Job) => ({
+    ...(authConfigured
       ? {
           save: <SaveJobButton key={`save-${j.id}`} jobId={j.id} saved={marks.saved[j.id] ?? null} signedIn={Boolean(viewer)} />,
           hide: <HideJobButton jobId={j.id} signedIn={Boolean(viewer)} />,
         }
-      : {};
+      : {}),
+    // The moment someone is about to apply: something they'll need for the move.
+    partner: showPartners ? (
+      <PartnerCard partner={pickPartner(j.countries, j.id)} placement="job_preview" country={j.countries[0]} />
+    ) : undefined,
+  });
   const selected = items.find((j) => j.id === f.job) ?? items[0] ?? null;
   const newOnPage = items.filter(isNew).length;
   const companyName = f.company ? (data.items[0]?.company.name ?? null) : null;
@@ -161,8 +170,14 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
           )}
           {items.length ? (
             <ol className="flex flex-col gap-2">
-              {items.map((j) => (
-                <li key={j.id}>
+              {items.map((j, i) => (
+                <Fragment key={j.id}>
+                {showPartners && i === LIST_PARTNER_AT && items.length > LIST_PARTNER_AT + 2 && (
+                  <li>
+                    <PartnerCard partner={pickPartner(f.country ? [f.country] : [], data.page)} placement="jobs_list" country={f.country} variant="row" />
+                  </li>
+                )}
+                <li>
                   <JobRow job={j} href={jobsHref({ ...f, job: j.id })} selected={selected?.id === j.id} saved={Boolean(marks.saved[j.id])} isNew={isNew(j)} />
                   {f.job === j.id && (
                     <div className="mt-2 rounded-xl border border-border bg-surface p-4 xl:hidden">
@@ -170,6 +185,7 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
                     </div>
                   )}
                 </li>
+                </Fragment>
               ))}
             </ol>
           ) : (

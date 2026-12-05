@@ -48,7 +48,7 @@ export function SaveJobButton({ jobId, saved, signedIn }: { jobId: number; saved
 
   const label = entry ? (entry.status === "saved" ? "Saved" : STATUS_LABEL[entry.status]) : "Save";
   return (
-    <span className="inline-flex flex-col">
+    <span className="inline-flex flex-1 flex-col">
       <button
         type="button"
         onClick={toggle}

@@ -10,6 +10,7 @@ import { Monogram } from "@/components/Monogram";
 import { ErrorPanel } from "@/components/Results";
 import { RouteChip, RouteGlossary } from "@/components/RouteInfo";
 import { USChart } from "@/components/USChart";
+import { PartnerCard } from "@/components/PartnerCard";
 import { WatchCompanyButton } from "@/components/SaveControls";
 import { api, ApiError, type CompanyDetail, type CountryPresence, type Marks, type RegisterRecord } from "@/lib/api";
 import { authConfigured } from "@/lib/auth-config";
@@ -27,6 +28,7 @@ import {
 } from "@/lib/format";
 import { JOB_COUNTRIES, jobsHref, parseJobFilters, postedAgo } from "@/lib/jobs";
 import { companyHref, parseCompanySlug } from "@/lib/slug";
+import { partnersOn, pickPartner } from "@/lib/partners";
 import { getViewer, userApi } from "@/lib/viewer";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -205,6 +207,12 @@ async function Company({ id, rolesCountry }: { id: string; rolesCountry: string 
             </table>
           </div>
         </Section>
+      )}
+
+      {partnersOn(viewer) && sponsorsIn.length > 0 && (
+        <div className="mt-6">
+          <PartnerCard partner={pickPartner(sponsorsIn, c.id)} placement="company" country={sponsorsIn[0]} variant="row" />
+        </div>
       )}
 
       {((c.us && c.us.years.length > 0) || c.open_roles > 0) && (

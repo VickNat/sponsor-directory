@@ -11,6 +11,7 @@ const ITEMS: [string, string][] = [
   ["Without an account", "Nothing about you. Your “Working in” country and light/dark choice are kept in your own browser (a cookie and local storage) and never sent anywhere else."],
   ["With an account", "Your name, email address and profile picture from Google (or your email, if you sign in with a link), plus what you save on Landfall. We use them only to run your account."],
   ["Sharing", "We don’t sell or share your data. Accounts are stored with our database provider (Neon) and the site runs on Vercel."],
+  ["Partner links", "Links marked “Partner” go through a /go/ address on this site so we can count clicks. We keep only a daily total per partner, nothing about who clicked. What the partner’s site does next is covered by its own privacy policy."],
   ["Deleting", "Delete your account any time from your account page. Everything saved in it is deleted with it."],
 ];
 

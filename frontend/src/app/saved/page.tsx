@@ -4,12 +4,14 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { Monogram } from "@/components/Monogram";
+import { PartnerCard } from "@/components/PartnerCard";
 import { SavedItem, UnhideButton } from "@/components/SavedItem";
 import { WatchCompanyButton } from "@/components/SaveControls";
 import type { HiddenJob, SavedJob, SavedStatus, WatchedCompany } from "@/lib/api";
 import { authConfigured } from "@/lib/auth-config";
 import { countryShort, formatNumber, segmentShort } from "@/lib/format";
 import { jobsHref } from "@/lib/jobs";
+import { partnersFor, partnersOn } from "@/lib/partners";
 import { STATUS_LABEL, STATUSES } from "@/lib/saved";
 import { companyHref } from "@/lib/slug";
 import { getViewer, userApi } from "@/lib/viewer";
@@ -66,7 +68,7 @@ async function Mine({ searchParams }: Props) {
         ))}
       </nav>
       <div className="mt-6">
-        {tab === "tracker" && <Tracker saved={saved} stage={one(sp.stage)} />}
+        {tab === "tracker" && <Tracker saved={saved} stage={one(sp.stage)} partners={partnersOn(viewer)} />}
         {tab === "watching" && <Watching companies={watching} />}
         {tab === "hidden" && <Hidden jobs={hidden} />}
       </div>
@@ -83,7 +85,7 @@ function Empty({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function Tracker({ saved, stage }: { saved: SavedJob[]; stage: string }) {
+function Tracker({ saved, stage, partners }: { saved: SavedJob[]; stage: string; partners: boolean }) {
   if (!saved.length) {
     return (
       <Empty title="Nothing saved yet">
@@ -111,12 +113,30 @@ function Tracker({ saved, stage }: { saved: SavedJob[]; stage: string }) {
           </Link>
         ))}
       </div>
+      {partners && <OfferHelp offers={saved.filter((x) => x.status === "offer")} />}
       <ul className="mt-5 flex flex-col gap-3">
         {ordered.map((s) => (
           <SavedItem key={`${s.id}-${s.updated_at}`} item={s} />
         ))}
       </ul>
     </>
+  );
+}
+
+/** With an offer in hand, the move is next: the partners for those countries. */
+function OfferHelp({ offers }: { offers: SavedJob[] }) {
+  if (!offers.length) return null;
+  const countries = [...new Set(offers.flatMap((o) => o.countries))];
+  return (
+    <section aria-labelledby="offer-h" className="mt-5 rounded-2xl border border-accent/40 bg-accent-soft/60 p-5">
+      <h2 id="offer-h" className="font-serif text-[1.5rem] font-normal leading-tight">Got an offer? Plan the move.</h2>
+      <p className="mt-1 text-sm text-fg-soft">Things most people sort out between the offer and their first day.</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        {partnersFor(countries).slice(0, 3).map((p) => (
+          <PartnerCard key={p.key} partner={p} placement="offer" country={countries[0]} />
+        ))}
+      </div>
+    </section>
   );
 }
 
