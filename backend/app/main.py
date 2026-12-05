@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api import companies, jobs, new_sponsors
+from app.api import auth, companies, jobs, new_sponsors
 from app.api.routes import router
 from app.config import Settings, get_settings
 from app.db import SessionLocal
@@ -106,6 +106,7 @@ def create_app(
     app.include_router(companies.router)
     app.include_router(new_sponsors.router)
     app.include_router(jobs.router)
+    app.include_router(auth.router)
     app.include_router(router)
     return app
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { AccountMenu } from "@/components/AccountMenu";
 import { BrandLink } from "@/components/Brand";
 import { CountryPicker } from "@/components/CountryPicker";
 import { NavLinks, NavLinksStatic } from "@/components/NavLinks";
@@ -29,6 +30,7 @@ export function SiteHeader() {
           <div className="hidden md:block">
             <ThemeToggle />
           </div>
+          <AccountMenu />
           <MobileMenu />
         </div>
       </div>
@@ -86,6 +88,11 @@ export function SiteFooter() {
                 </Link>
               </li>
             ))}
+            <li>
+              <Link href="/privacy" className="text-ink-fg underline-offset-4 hover:underline">
+                Privacy
+              </Link>
+            </li>
           </ul>
         </div>
         <div>

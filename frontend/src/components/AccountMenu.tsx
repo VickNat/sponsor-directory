@@ -1,0 +1,75 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef } from "react";
+
+import { authClient } from "@/lib/auth-client";
+
+/** "Sign in", or the signed-in person's initial with a small menu. Loads after the page, so it
+ * never delays it. Hidden until accounts are switched on (NEXT_PUBLIC_AUTH_ENABLED=1). */
+export function AccountMenu() {
+  return process.env.NEXT_PUBLIC_AUTH_ENABLED === "1" ? <AccountMenuInner /> : null;
+}
+
+function AccountMenuInner() {
+  const { data, isPending } = authClient.useSession();
+  const router = useRouter();
+  const ref = useRef<HTMLDetailsElement>(null);
+
+  if (isPending) return <span className="h-10 w-10 rounded-full bg-subtle" aria-hidden="true" />;
+
+  if (!data) {
+    return (
+      <Link
+        href="/signin"
+        onClick={(e) => {
+          // Come back to this page after signing in (read at click time: no URL hooks in the shell).
+          const here = window.location.pathname + window.location.search;
+          if (here !== "/") {
+            e.preventDefault();
+            router.push(`/signin?next=${encodeURIComponent(here)}`);
+          }
+        }}
+        className="inline-flex h-10 items-center rounded-full bg-fg px-4 text-[13px] font-semibold text-bg hover:opacity-90"
+      >
+        Sign in
+      </Link>
+    );
+  }
+
+  const { name, email, image } = data.user;
+  const initial = (name || email).trim().charAt(0).toUpperCase();
+  return (
+    <details ref={ref} className="relative">
+      <summary
+        aria-label={`Account: ${name || email}`}
+        className="flex h-10 w-10 cursor-pointer list-none items-center justify-center overflow-hidden rounded-full bg-accent text-sm font-semibold text-accent-fg [&::-webkit-details-marker]:hidden"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- tiny avatar from Google */}
+        {image ? <img src={image} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" /> : initial}
+      </summary>
+      <div className="absolute right-0 z-40 mt-2 w-64 rounded-xl border border-border bg-surface p-1.5 shadow-[0_16px_40px_-20px_rgba(0,0,0,0.35)]">
+        <div className="px-3 py-2">
+          <p className="truncate text-sm font-semibold">{name || "Your account"}</p>
+          <p className="truncate text-xs text-muted">{email}</p>
+        </div>
+        <div className="my-1 h-px bg-border" />
+        <Link href="/account" onClick={() => ref.current && (ref.current.open = false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-subtle">
+          Account
+        </Link>
+        <button
+          type="button"
+          onClick={async () => {
+            await authClient.signOut();
+            if (ref.current) ref.current.open = false;
+            router.refresh();
+          }}
+          className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-subtle"
+        >
+          Sign out
+        </button>
+      </div>
+    </details>
+  );
+}
