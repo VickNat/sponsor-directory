@@ -29,6 +29,8 @@ type LandingData = {
   sayTheySponsor: number | null;
   licensedEmployers: number | null;
   newThisWeek: number | null;
+  jobBoards: number | null; // companies whose own job boards we read (with open roles)
+  ukShare: { says: number; total: number } | null; // UK roles that say they sponsor, of all UK roles
   rolesByCountry: Record<string, number>;
   says: { total: number; items: Job[] } | null;
   companies: CompanySummary[];
@@ -46,16 +48,20 @@ async function landingData(country: string): Promise<LandingData> {
   "use cache";
   const base = parseJobFilters({});
   const companyFilters: Filters = { ...parseFilters({}), countries: country ? [country] : [], sort: "roles" };
-  const [likely, offered, overview, fresh, sources, says, companies] = await Promise.allSettled([
+  const [likely, offered, overview, fresh, sources, says, companies, anyRole, ukAll, offeredHere] = await Promise.allSettled([
     api.jobs(base, 1),
     api.jobs({ ...base, sponsorship: "offered" }, 1),
     api.overview(),
     api.newSponsors(7, "", 1),
     api.sources(),
-    api.jobs({ ...base, sponsorship: "offered", country }, 4),
+    // Each employer's newest such role: four employers, not one busy one four times.
+    api.jobs({ ...base, sponsorship: "offered", country }, 4, true),
     api.companies(companyFilters, 4),
+    api.jobs({ ...base, sponsorship: "any" }, 1),
+    api.jobs({ ...base, sponsorship: "any", country: "GB" }, 1),
+    api.jobs({ ...base, sponsorship: "offered", country }, 1), // the full count for "See all N roles"
   ]);
-  const all = [likely, offered, overview, fresh, sources, says, companies];
+  const all = [likely, offered, overview, fresh, sources, says, companies, anyRole, ukAll, offeredHere];
   if (all.some((r) => r.status === "rejected")) cacheLife("minutes");
   else cacheLife("hours");
   const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : null);
@@ -64,8 +70,10 @@ async function landingData(country: string): Promise<LandingData> {
     sayTheySponsor: ok(offered)?.total ?? null,
     licensedEmployers: ok(overview)?.total ?? null,
     newThisWeek: ok(fresh)?.total ?? null,
+    jobBoards: ok(anyRole)?.employers ?? null,
+    ukShare: ok(ukAll) && ok(ukAll)!.total ? { says: ok(ukAll)!.totals.offered ?? 0, total: ok(ukAll)!.total } : null,
     rolesByCountry: ok(likely)?.countries ?? {},
-    says: ok(says) ? { total: ok(says)!.total, items: ok(says)!.items } : null,
+    says: ok(says) && ok(offeredHere) ? { total: ok(offeredHere)!.total, items: ok(says)!.items } : null,
     companies: ok(companies)?.items ?? [],
     registers: [...(ok(sources) ?? [])].sort((a, b) => byCountryOrder(a.country, b.country)),
     usYear: ok(overview)?.us_year ?? null,
@@ -86,7 +94,7 @@ export async function Landing({ country }: { country: string }) {
               Find work abroad, <em className="text-accent">with an employer that can sponsor you.</em>
             </h1>
             <p className="mt-5 max-w-[35rem] text-lg text-muted">
-              Open roles at licensed sponsors, from official government registers. Checked daily.
+              Jobs from companies’ own job boards, checked daily against the official registers of licensed visa sponsors.
             </p>
             <HeroSearch country={country} />
           </div>
@@ -254,23 +262,34 @@ function HeroSearch({ country }: { country: string }) {
   );
 }
 
-/** The instrument panel: live counts and how fresh each register is. */
+/** The instrument panel: why Landfall (the 8%), then what each number counts, said plainly. */
 function Today({ d }: { d: LandingData }) {
   const n = (v: number | null) => (v === null ? "–" : formatNumber(v));
+  const pct = d.ukShare ? Math.round((100 * d.ukShare.says) / d.ukShare.total) : null;
   const stats = [
-    { label: "Roles at sponsors", value: n(d.rolesAtSponsors) },
-    { label: "Say they sponsor", value: n(d.sayTheySponsor) },
-    { label: "Licensed employers", value: n(d.licensedEmployers) },
-    { label: "New this week", value: n(d.newThisWeek) },
+    { label: "Open roles at sponsors", value: n(d.rolesAtSponsors), note: d.jobBoards ? `from ${formatNumber(d.jobBoards)} companies’ job boards` : "from companies’ job boards" },
+    { label: "Say they sponsor", value: n(d.sayTheySponsor), note: "quoted from the posting" },
+    { label: "Licensed sponsors", value: n(d.licensedEmployers), note: "on official registers (UK, NL, DK, US)" },
+    { label: "New sponsors", value: n(d.newThisWeek), note: "added this week" },
   ];
   return (
-    <aside data-tide-anchor aria-label="Today on Landfall" className="relative flex-[1_1_300px] rounded-2xl bg-ink p-6 text-ink-fg sm:max-w-[360px]">
-      <p className="eyebrow text-ink-muted">Today on Landfall</p>
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
+    <aside data-tide-anchor aria-label="Today on Landfall" className="relative flex-[1_1_300px] rounded-2xl bg-ink p-6 text-ink-fg sm:max-w-[380px]">
+      {pct !== null && d.ukShare && (
+        <div className="border-b border-ink-border pb-5">
+          <p className="font-mono text-[44px] font-medium leading-none tabular-nums text-[#7fd1b0]">{pct}%</p>
+          <p className="mt-2 text-sm leading-snug">
+            of UK roles at licensed sponsors say they sponsor in the posting ({formatNumber(d.ukShare.says)} of {formatNumber(d.ukShare.total)}).
+            <span className="text-ink-muted"> Most say nothing, so we check every employer against the register.</span>
+          </p>
+        </div>
+      )}
+      <p className="eyebrow mt-5 text-ink-muted">Today on Landfall</p>
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-4">
         {stats.map((s) => (
           <div key={s.label}>
             <dt className="text-xs text-ink-muted">{s.label}</dt>
-            <dd className="mt-0.5 font-mono text-[26px] font-medium tabular-nums">{s.value}</dd>
+            <dd className="mt-0.5 font-mono text-[22px] font-medium tabular-nums">{s.value}</dd>
+            <dd className="text-[11px] leading-snug text-ink-muted">{s.note}</dd>
           </div>
         ))}
       </dl>

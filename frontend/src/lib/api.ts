@@ -215,6 +215,7 @@ export type JobsPage = {
   pages: number;
   countries: Record<string, number>;
   totals: Partial<Record<JobSponsorship, number>>; // per sponsorship view, under the other filters
+  employers: number; // distinct companies among the matches
 };
 
 /** A role the signed-in user saved, with where they are in applying (GET /me/saved). */
@@ -391,8 +392,9 @@ export const api = {
   stats: cache(() => get<Stats>("/stats")), // shared by header + filters within one request
   sources: () => get<Source[]>("/sources"),
   sectors: cache(() => get<Sectors>("/sectors")),
-  jobs: (f: JobFilters, pageSize = 25) =>
+  jobs: (f: JobFilters, pageSize = 25, onePerCompany = false) =>
     get<JobsPage>("/jobs", {
+      one_per_company: onePerCompany ? "true" : undefined,
       q: f.q,
       country: f.country,
       segment: f.tech || undefined,
