@@ -186,3 +186,9 @@ def test_job_endpoints_and_role_filters(client):
     # role_type/level are filled by the refresh; fixtures insert them blank, so filters match nothing yet
     assert client.get("/jobs", params={"sponsorship": "any", "role_type": "software"}).json()["total"] == 0
     assert client.get("/jobs", params={"role_type": "nonsense"}).status_code == 422
+
+
+def test_one_per_company(client):
+    r = client.get("/jobs", params={"sponsorship": "any", "one_per_company": "true"}).json()
+    assert r["total"] == 1 and r["employers"] == 1  # Stripe's two roles collapse to its newest
+    assert client.get("/jobs", params={"sponsorship": "any"}).json()["employers"] == 1

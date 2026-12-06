@@ -98,6 +98,7 @@ def list_jobs(
     since: Annotated[datetime | None, Query(description="Only roles first seen after this time")] = None,
     role_type: Annotated[RoleType | None, Query(description="Kind of role, from the title")] = None,
     level: Annotated[Level | None, Query(description="Seniority, from the title")] = None,
+    one_per_company: Annotated[bool, Query(description="Only each company's newest matching role")] = False,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=50)] = 25,
 ):
@@ -110,7 +111,16 @@ def list_jobs(
     base = select(func.count()).select_from(Job).join(Company, Company.id == Job.company_id)
 
     conds = job_conditions(country=cc, **args)
+    if one_per_company:  # the newest (highest id) matching role per company
+        conds = [*conds, Job.id.in_(
+            select(func.max(Job.id)).select_from(Job).join(Company, Company.id == Job.company_id)
+            .where(*job_conditions(country=cc, **args)).group_by(Job.company_id)
+        )]
     total = session.scalar(base.where(*conds)) or 0
+    employers = (session.scalar(
+        select(func.count(func.distinct(Job.company_id))).select_from(Job)
+        .join(Company, Company.id == Job.company_id).where(*conds)
+    ) or 0) if total else 0
     rows = session.execute(
         select(Job, Company).join(Company, Company.id == Job.company_id).where(*conds)
         .order_by(Job.posted_at.desc().nulls_last(), Job.id.desc())
@@ -126,7 +136,7 @@ def list_jobs(
     items = [job_out(j, c) for j, c in rows]
     return schemas.JobsPage(items=items, total=total, page=page, page_size=page_size,
                             pages=math.ceil(total / page_size) if total else 0, countries=by_country,
-                            totals=totals)
+                            totals=totals, employers=employers)
 
 
 @router.get("/sitemap/jobs", response_model=list[schemas.SitemapJob])

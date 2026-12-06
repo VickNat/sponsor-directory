@@ -357,6 +357,7 @@ class JobsPage(BaseModel):
     pages: int
     countries: dict[str, int]  # matches per country under the other filters (for the country chips)
     totals: dict[str, int] = {}  # matches per sponsorship view (likely, offered, any) under the other filters
+    employers: int = 0  # distinct companies among the matches
 
 
 class CareersSite(BaseModel):
