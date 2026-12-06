@@ -43,7 +43,7 @@ function AccountMenuInner() {
             router.push(`/signin?next=${encodeURIComponent(here)}`);
           }
         }}
-        className="inline-flex h-10 items-center rounded-full bg-fg px-4 text-[13px] font-semibold text-bg hover:opacity-90"
+        className="inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-full bg-fg px-4 text-[13px] font-semibold text-bg hover:opacity-90"
       >
         Sign in
       </Link>

@@ -91,10 +91,10 @@ export async function Landing({ country }: { country: string }) {
         <section className="relative mx-auto flex max-w-[1200px] flex-wrap items-end gap-x-14 gap-y-10 px-4 pb-28 pt-14 sm:px-6 sm:pb-36 sm:pt-24">
           <div className="min-w-0 flex-[999_1_600px]">
             <h1 className="max-w-[46rem] font-serif text-[2.75rem] font-normal leading-[1.02] tracking-[-0.025em] text-fg sm:text-[4.5rem]">
-              Find work abroad, <em className="text-accent">with an employer that can sponsor you.</em>
+              Land a job abroad, <em className="text-accent">with a company that can sponsor you.</em>
             </h1>
             <p className="mt-5 max-w-[35rem] text-lg text-muted">
-              Jobs from companies’ own job boards, checked daily against the official registers of licensed visa sponsors.
+              Every company here is licensed to sponsor visas. Stop guessing, start applying.
             </p>
             <HeroSearch country={country} />
           </div>
@@ -262,49 +262,36 @@ function HeroSearch({ country }: { country: string }) {
   );
 }
 
-/** The instrument panel: why Landfall (the 8%), then what each number counts, said plainly. */
+/** The proof beside the promise: one striking number, then three small facts. */
 function Today({ d }: { d: LandingData }) {
-  const n = (v: number | null) => (v === null ? "–" : formatNumber(v));
+  const short = (v: number | null) => (v === null ? "–" : v >= 10_000 ? `${Math.round(v / 1000)}k` : formatNumber(v));
   const pct = d.ukShare ? Math.round((100 * d.ukShare.says) / d.ukShare.total) : null;
   const stats = [
-    { label: "Open roles at sponsors", value: n(d.rolesAtSponsors), note: d.jobBoards ? `from ${formatNumber(d.jobBoards)} companies’ job boards` : "from companies’ job boards" },
-    { label: "Say they sponsor", value: n(d.sayTheySponsor), note: "quoted from the posting" },
-    { label: "Licensed sponsors", value: n(d.licensedEmployers), note: "on official registers (UK, NL, DK, US)" },
-    { label: "New sponsors", value: n(d.newThisWeek), note: "added this week" },
+    { value: short(d.rolesAtSponsors), label: "open roles" },
+    { value: short(d.sayTheySponsor), label: "say “we sponsor”" },
+    { value: short(d.licensedEmployers), label: "licensed sponsors" },
   ];
   return (
-    <aside data-tide-anchor aria-label="Today on Landfall" className="relative flex-[1_1_300px] rounded-2xl bg-ink p-6 text-ink-fg sm:max-w-[380px]">
-      {pct !== null && d.ukShare && (
-        <div className="border-b border-ink-border pb-5">
-          <p className="font-mono text-[44px] font-medium leading-none tabular-nums text-[#7fd1b0]">{pct}%</p>
-          <p className="mt-2 text-sm leading-snug">
-            of UK roles at licensed sponsors say they sponsor in the posting ({formatNumber(d.ukShare.says)} of {formatNumber(d.ukShare.total)}).
-            <span className="text-ink-muted"> Most say nothing, so we check every employer against the register.</span>
+    <aside data-tide-anchor aria-label="Today on Landfall" className="relative flex-[1_1_300px] rounded-2xl bg-ink p-6 text-ink-fg sm:max-w-[360px]">
+      {pct !== null && (
+        <>
+          <p className="font-mono text-[52px] font-medium leading-none tabular-nums text-[#7fd1b0]">{pct}%</p>
+          <p className="mt-3 text-[17px] leading-snug">
+            of UK jobs at visa sponsors say so. <span className="text-ink-muted">We show you the rest.</span>
           </p>
-        </div>
+        </>
       )}
-      <p className="eyebrow mt-5 text-ink-muted">Today on Landfall</p>
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-4">
+      <dl className={`grid grid-cols-3 gap-3 ${pct !== null ? "mt-6 border-t border-ink-border pt-5" : ""}`}>
         {stats.map((s) => (
-          <div key={s.label}>
-            <dt className="text-xs text-ink-muted">{s.label}</dt>
-            <dd className="mt-0.5 font-mono text-[22px] font-medium tabular-nums">{s.value}</dd>
-            <dd className="text-[11px] leading-snug text-ink-muted">{s.note}</dd>
+          <div key={s.label} className="flex flex-col-reverse justify-end">
+            <dt className="mt-0.5 text-[11px] leading-snug text-ink-muted">{s.label}</dt>
+            <dd className="font-mono text-[20px] font-medium tabular-nums">{s.value}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-5 flex flex-wrap gap-x-3.5 gap-y-1 border-t border-ink-border pt-4 font-mono text-[11px] text-ink-muted">
-        <span className="sr-only">Registers last checked:</span>
-        {d.registers.map((r, i) => {
-          const at = r.published_at ?? r.checked_at;
-          return (
-            <span key={r.source}>
-              {i === 0 && <span className="text-[#7fd1b0]" aria-hidden="true">● </span>}
-              {countryShort(r.country)} {at ? formatDate(at).replace(/ \d{4}$/, "") : "–"}
-            </span>
-          );
-        })}
-        {d.usYear && <span>US FY{d.usYear}</span>}
+      <p className="mt-5 flex items-center gap-2 text-[11px] text-ink-muted">
+        <span className="text-[#7fd1b0]" aria-hidden="true">●</span>
+        Updated daily from official government registers
       </p>
     </aside>
   );

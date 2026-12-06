@@ -17,19 +17,19 @@ export function SiteHeader() {
     <header className="sticky top-0 z-30 border-b border-border bg-bg/90 backdrop-blur-md">
       <div className="mx-auto flex h-[68px] max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
         <BrandLink />
-        <nav aria-label="Main" className="hidden md:block">
+        <nav aria-label="Main" className="hidden lg:block">
           <Suspense fallback={<NavLinksStatic />}>
             <NavLinks />
           </Suspense>
         </nav>
         <div className="flex items-center gap-2">
-          <div className="hidden md:block">
+          <div className="hidden lg:block">
             <CountryPicker />
           </div>
-          <div className="md:hidden">
+          <div className="lg:hidden">
             <CountryPicker compact />
           </div>
-          <div className="hidden md:block">
+          <div className="hidden lg:block">
             <ThemeToggle />
           </div>
           <AccountMenu />
@@ -43,7 +43,7 @@ export function SiteHeader() {
 /** Phone menu: a disclosure, so it works before (and without) JavaScript. */
 function MobileMenu() {
   return (
-    <details className="group relative md:hidden">
+    <details className="group relative lg:hidden">
       <summary
         aria-label="Menu"
         className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full border border-border-strong bg-surface [&::-webkit-details-marker]:hidden"

@@ -32,7 +32,7 @@ function NavList({ stacked, pathname }: { stacked: boolean; pathname: string }) 
               className={
                 stacked
                   ? `block rounded-lg px-3 py-3 text-base ${on ? "font-semibold text-accent" : "text-fg"} hover:bg-subtle`
-                  : `rounded-md px-3 py-2 text-sm transition-colors ${on ? "font-semibold text-accent" : "font-medium text-fg hover:text-accent"} ${n.href === "/about" && !on ? "text-muted" : ""}`
+                  : `whitespace-nowrap rounded-md px-3 py-2 text-sm transition-colors ${on ? "font-semibold text-accent" : "font-medium text-fg hover:text-accent"} ${n.href === "/about" && !on ? "text-muted" : ""}`
               }
             >
               {n.label}
