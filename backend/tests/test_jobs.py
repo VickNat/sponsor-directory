@@ -313,3 +313,29 @@ def test_excerpt_and_role_classifier():
     assert classify_role("Engineering Manager, Platform") == ("software", "lead")
     assert classify_role("Graduate Product Designer") == ("design", "entry")
 
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Sydney, New South Wales, Australia", set()),
+    ("Newcastle, Australia", set()),
+    ("London, Ontario, Canada", set()),
+    ("Dublin, Ireland", set()),
+    ("Cardiff, Wales", {"GB"}),
+    ("Belfast, Northern Ireland", {"GB"}),
+    ("Singapore; London", {"GB"}),
+    ("Bangalore, India; Remote, United Kingdom", {"GB"}),
+    ("Amsterdam, Netherlands; Berlin, Germany", {"NL"}),
+])
+def test_other_countries_dont_borrow_our_city_names(text, want):
+    assert countries_in(text) == want
+
+
+def test_indexnow_paths_match_the_site():
+    from app.indexnow import job_path, slugify
+
+    assert slugify("Senior Backend Engineer Stripe") == "senior-backend-engineer-stripe"
+    assert slugify("Café & Co.") == "cafe-and-co"
+    assert job_path(12, "Software Engineer - New Grad (2027 Start) - London", "Databricks") == \
+        "/jobs/12-software-engineer-new-grad-2027-start-london-databricks"
+    long = slugify("Principal Staff Distributed Systems Infrastructure Reliability Engineer Platform Team")
+    assert len(long) <= 60 and not long.endswith("-")

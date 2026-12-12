@@ -7,9 +7,10 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/BackLink";
 import { SignalPill, Verdict } from "@/components/JobBoard";
 import { Monogram } from "@/components/Monogram";
-import { api, ApiError, type JobDetail } from "@/lib/api";
+import { ShareButton } from "@/components/ShareButton";
+import { api, ApiError, type Job, type JobDetail } from "@/lib/api";
 import { countryShort } from "@/lib/format";
-import { formatSalary, postedAgo } from "@/lib/jobs";
+import { formatSalary, parseJobFilters, postedAgo } from "@/lib/jobs";
 import { landingHref } from "@/lib/landing";
 import { levelLabel, roleLabel } from "@/lib/roles";
 import { SITE_URL } from "@/lib/site";
@@ -17,7 +18,7 @@ import { companyHref, jobHref, parseCompanySlug } from "@/lib/slug";
 
 type Props = { params: Promise<{ slug: string }> };
 
-const place = (j: JobDetail) => j.location || j.countries.map(countryShort).join(", ");
+const place = (j: Job) => j.location || j.countries.map(countryShort).join(", ");
 
 function sponsorLine(j: JobDetail): string {
   if (j.sponsorship === "offered") return "The posting says it sponsors visas.";
@@ -98,10 +99,14 @@ async function Role({ slug }: { slug: string }) {
         ))}
       </dl>
 
-      <a href={j.url} target="_blank" rel="noopener" className="mt-7 inline-flex h-12 items-center rounded-[10px] bg-accent px-6 font-semibold text-accent-fg hover:opacity-90">
+      <div className="mt-7 flex flex-wrap items-center gap-3">
+      <a href={j.url} target="_blank" rel="noopener" data-apply-job={j.id} data-apply-title={j.title} data-apply-company={j.company.name}
+        className="inline-flex h-12 flex-1 items-center justify-center rounded-[10px] bg-accent px-6 font-semibold text-accent-fg hover:opacity-90 sm:flex-none">
         Apply on {j.company.name}’s site
         <span className="sr-only"> (opens in a new tab)</span>
       </a>
+      <ShareButton title={`${j.title} at ${j.company.name}`} path={jobHref(j.id, j.title, j.company.name)} />
+      </div>
 
       {j.description && (
         <section aria-labelledby="about-role" className="mt-10 border-t border-border pt-8">
@@ -114,6 +119,10 @@ async function Role({ slug }: { slug: string }) {
         </section>
       )}
 
+      <Suspense fallback={null}>
+        <MoreLikeThis j={j} />
+      </Suspense>
+
       <p className="mt-10 flex flex-wrap gap-x-5 gap-y-2 border-t border-border pt-6 text-sm">
         <Link href={companyHref(j.company.id, j.company.name)} className="font-semibold text-accent hover:underline">
           Where {j.company.name} can sponsor
@@ -125,6 +134,39 @@ async function Role({ slug }: { slug: string }) {
         )}
       </p>
     </article>
+  );
+}
+
+/** Similar roles: same kind of role in the same country, one per company, sponsors only. */
+async function MoreLikeThis({ j }: { j: JobDetail }) {
+  if (!j.role_type || j.role_type === "other" || !j.countries[0]) return null;
+  const f = { ...parseJobFilters({}), country: j.countries[0], role: j.role_type };
+  // Same level first (an entry-level role suggests entry-level roles), then the rest.
+  const [sameLevel, anyLevel] = await Promise.all([
+    j.level ? api.jobs({ ...f, level: j.level }, 7, true).catch(() => null) : null,
+    api.jobs(f, 7, true).catch(() => null),
+  ]);
+  const seen = new Set([j.company.id]);
+  const more = [...(sameLevel?.items ?? []), ...(anyLevel?.items ?? [])]
+    .filter((x) => x.id !== j.id && !seen.has(x.company.id) && seen.add(x.company.id))
+    .slice(0, 5);
+  if (!more.length) return null;
+  return (
+    <section aria-labelledby="more-like" className="mt-10 border-t border-border pt-8">
+      <h2 id="more-like" className="font-serif text-2xl">More like this</h2>
+      <ul className="mt-4 divide-y divide-border rounded-xl border border-border bg-surface">
+        {more.map((x) => (
+          <li key={x.id} className="flex items-center gap-3 px-4 py-3">
+            <Monogram name={x.company.name} size="sm" />
+            <div className="min-w-0 flex-1">
+              <Link href={jobHref(x.id, x.title, x.company.name)} className="font-semibold hover:text-accent">{x.title}</Link>
+              <p className="truncate text-[13px] text-muted">{x.company.name} · {place(x)}</p>
+            </div>
+            <SignalPill job={x} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

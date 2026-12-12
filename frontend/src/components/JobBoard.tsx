@@ -116,6 +116,9 @@ function ApplyLinks({ job: j, extra }: { job: Job; extra?: React.ReactNode }) {
     <div className="flex flex-wrap gap-2.5">
       <a
         href={j.url}
+        data-apply-job={j.id}
+        data-apply-title={j.title}
+        data-apply-company={j.company.name}
         target="_blank"
         rel="noopener"
         className={`inline-flex h-12 items-center justify-center gap-2 rounded-[10px] bg-accent px-5 font-semibold text-accent-fg hover:opacity-90 ${extra ? "basis-full" : "flex-1"}`}

@@ -49,3 +49,9 @@ jobs:
 
       - name: Fetch every job board and update open roles
         run: uv run --no-sync python -m app.cli jobs fetch
+
+      - name: Tell Bing about new job pages (IndexNow)
+        continue-on-error: true # a search-engine hiccup must not fail the refresh
+        env:
+          SITE_URL: https://landfall.works
+        run: uv run --no-sync python -m app.cli jobs indexnow

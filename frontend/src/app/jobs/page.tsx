@@ -5,6 +5,7 @@ import { Fragment, Suspense } from "react";
 
 import { ListMemory } from "@/components/BackLink";
 import { ForYouCard } from "@/components/ForYou";
+import { JobsKeys } from "@/components/JobsKeys";
 import { JobsMemory } from "@/components/JobsMemory";
 import { JobPreview, JobRow } from "@/components/JobBoard";
 import { Monogram } from "@/components/Monogram";
@@ -36,6 +37,26 @@ const SPONSORSHIP: { key: JobSponsorship; label: string; hint: string }[] = [
   { key: "any", label: "All roles", hint: "Including roles that can’t sponsor" },
 ];
 const PAGE = 25;
+const RUN = 2; // roles in a row from one company before the rest fold into "+N more"
+
+type ListRow = { kind: "job"; job: Job } | { kind: "more"; company: Job["company"]; n: number };
+
+/** The page's roles, with long runs from one company folded so a big hirer can't fill the page.
+ * Filtered to one company, everything shows; the selected role always shows. */
+function listRows(items: Job[], f: JobFilters): ListRow[] {
+  if (f.company) return items.map((job) => ({ kind: "job", job }));
+  const rows: ListRow[] = [];
+  for (let i = 0; i < items.length; ) {
+    let k = i;
+    while (k < items.length && items[k].company.id === items[i].company.id) k++;
+    const run = items.slice(i, k);
+    const keep = run.filter((j, n) => n < RUN || j.id === f.job);
+    for (const job of keep) rows.push({ kind: "job", job });
+    if (run.length > keep.length) rows.push({ kind: "more", company: run[0].company, n: run.length - keep.length });
+    i = k;
+  }
+  return rows;
+}
 const LIST_PARTNER_AT = 6; // one partner row, after the sixth role
 const EMPTY_MARKS: Marks = { saved: {}, hidden: [], watched: [] };
 
@@ -120,7 +141,8 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
             </>
           )}
         </h1>
-        <p className="text-[13px] text-muted">
+        <div className="text-[13px] text-muted">
+          <JobsKeys />
           Newest first
           {f.company && (
             <>
@@ -130,7 +152,7 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
               </Link>
             </>
           )}
-        </p>
+        </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
@@ -178,7 +200,14 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
           )}
           {items.length ? (
             <ol className="flex flex-col gap-2">
-              {items.map((j, i) => (
+              {listRows(items, f).map((row, i) => row.kind === "more" ? (
+                <li key={`more-${row.company.id}-${i}`}>
+                  <Link href={go({ company: row.company.id })} scroll={false} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border-strong px-4 py-2.5 text-[13px] text-muted hover:border-fg/40 hover:text-fg">
+                    <span>+{row.n} more from <span className="font-semibold text-fg">{row.company.name}</span> on this page</span>
+                    <span className="font-semibold text-accent">See all their roles →</span>
+                  </Link>
+                </li>
+              ) : ((j) => (
                 <Fragment key={j.id}>
                 {showPartners && i === LIST_PARTNER_AT && items.length > LIST_PARTNER_AT + 2 && (
                   <li>
@@ -194,7 +223,7 @@ async function Board({ searchParams }: { searchParams: SearchParams }) {
                   )}
                 </li>
                 </Fragment>
-              ))}
+              ))(row.job))}
             </ol>
           ) : (
             <div className="rounded-2xl border border-dashed border-border-strong px-6 py-14 text-center">

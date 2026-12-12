@@ -7,7 +7,7 @@ import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins";
 import { Pool } from "pg";
 
-import { emailLinksEnabled, googleEnabled } from "@/lib/auth-config";
+import { emailLinksEnabled, emailSendingEnabled, googleEnabled } from "@/lib/auth-config";
 
 /**
  * Accounts (Better Auth). Users and sessions live in the same database as the directory: Neon in
@@ -76,8 +76,11 @@ export const auth = betterAuth({
       disableSignUp: !emailLinksEnabled,
       sendMagicLink: async ({ email, url: link }) => {
         if (!emailLinksEnabled) throw new Error("Email sign-in isn't available yet.");
-        // No email provider yet (it needs a domain): show the link in the dev server log.
-        console.info(`\n[auth] Sign-in link for ${email}:\n${link}\n`);
+        if (!emailSendingEnabled) {
+          console.info(`\n[auth] Sign-in link for ${email}:\n${link}\n`); // local development
+          return;
+        }
+        await sendSignInEmail(email, link);
       },
     }),
     nextCookies(), // must be last: lets server actions set the session cookie
@@ -85,3 +88,25 @@ export const auth = betterAuth({
 });
 
 export type Session = typeof auth.$Infer.Session;
+
+/** The sign-in email, through Resend's API (plain fetch: no SDK needed for one call). */
+async function sendSignInEmail(to: string, link: string) {
+  const safe = link.replace(/"/g, "&quot;");
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: process.env.EMAIL_FROM,
+      to: [to],
+      subject: "Your Landfall sign-in link",
+      text: `Sign in to Landfall:\n${link}\n\nThe link works once and expires in 5 minutes. If you didn't ask for it, ignore this email.`,
+      html: `<div style="font-family:Inter,Arial,sans-serif;font-size:15px;line-height:1.5;color:#15171a;max-width:480px">
+<p style="font-size:20px;margin:0 0 16px">Landfall</p>
+<p>Tap the button to sign in.</p>
+<p><a href="${safe}" style="display:inline-block;background:#0e5a47;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:10px">Sign in to Landfall</a></p>
+<p style="color:#5e626a;font-size:13px">The link works once and expires in 5 minutes. If you didn't ask for it, you can ignore this email.</p>
+</div>`,
+    }),
+  });
+  if (!res.ok) throw new Error(`Couldn't send the sign-in email (${res.status}).`);
+}

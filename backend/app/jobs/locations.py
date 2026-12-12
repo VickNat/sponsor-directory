@@ -46,10 +46,10 @@ _US_CITIES = (
 
 _RULES: list[tuple[str, re.Pattern]] = [
     ("GB", re.compile(
-        r"\b(united kingdom|great britain|england|scotland|wales|northern ireland|u\.k\.|uk|"
+        r"\b(united kingdom|great britain|england|scotland|(?<!new south )wales|northern ireland|u\.k\.|uk|"
         r"london(?!,\s*(on|ontario|canada|ky|kentucky)\b)|manchester(?!,\s*(nh|new hampshire)\b)|"
         r"edinburgh|glasgow|bristol|leeds|oxford(?!,\s*(ms|oh|mississippi|ohio)\b)|"
-        r"cambridge(?!,\s*(ma|massachusetts)\b)|birmingham(?!,\s*(al|alabama)\b)|belfast|cardiff|"
+        r"cambridge(?!,\s*(ma|massachusetts|on|ontario)\b)|birmingham(?!,\s*(al|alabama)\b)|belfast|cardiff|"
         r"brighton|newcastle|sheffield|nottingham|liverpool|reading,\s*(uk|england|berkshire)|"
         r"milton keynes|guildford|bath,\s*(uk|england))\b", re.I)),
     ("NL", re.compile(
@@ -67,11 +67,31 @@ _RULES: list[tuple[str, re.Pattern]] = [
 # it that way; "Remote - US", "US-Remote" and "New York, US" are what we see.
 
 
+# A part of a location that names another country ("Sydney, New South Wales, Australia",
+# "Newcastle, Australia", "London, Ontario, Canada") is about that country, whatever city names it
+# shares with ours, unless it also names one of ours ("Remote, United Kingdom").
+_FOREIGN = re.compile(
+    r"\b(australia|new zealand|canada|india|(?<!northern )ireland|germany|france|spain|portugal|italy|"
+    r"belgium|switzerland|austria|sweden|norway|finland|poland|czechia|czech republic|romania|greece|"
+    r"hungary|bulgaria|croatia|serbia|ukraine|estonia|latvia|lithuania|singapore|japan|china|hong kong|"
+    r"taiwan|korea|philippines|indonesia|vietnam|thailand|malaysia|israel|united arab emirates|uae|"
+    r"saudi arabia|egypt|nigeria|kenya|south africa|brazil|mexico|argentina|colombia|chile|peru|"
+    r"pakistan|bangladesh|turkey|t[üu]rkiye)\b", re.I)
+_OURS_BY_NAME = re.compile(
+    r"\b(united kingdom|great britain|england|scotland|(?<!new south )wales|northern ireland|uk|u\.k\.|"
+    r"netherlands|holland|nederland|denmark|danmark|united states|usa|us|u\.s\.a?\.?)\b", re.I)
+
+
 def countries_in(text: str | None) -> set[str]:
-    """Our countries mentioned in a free-text location."""
+    """Our countries mentioned in a free-text location, read one part at a time."""
     if not text:
         return set()
-    return {cc for cc, rx in _RULES if rx.search(text)}
+    found: set[str] = set()
+    for part in re.split(r"[;|/]|\bor\b", text):
+        if _FOREIGN.search(part) and not _OURS_BY_NAME.search(part):
+            continue
+        found |= {cc for cc, rx in _RULES if rx.search(part)}
+    return found
 
 
 def country_from_name(name: str | None) -> str | None:

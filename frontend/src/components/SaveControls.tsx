@@ -72,6 +72,7 @@ export function HideJobButton({ jobId, signedIn }: { jobId: number; signedIn: bo
   const [pending, start] = useTransition();
   return (
     <button
+      data-hide-job
       type="button"
       disabled={pending}
       onClick={() => {

@@ -503,6 +503,20 @@ def cmd_jobs(args: argparse.Namespace) -> int:
         # Fail (GitHub emails) when a large share of boards fail: likely a systemic problem.
         return 1 if r.boards and r.failed > max(3, r.boards // 4) else 0
 
+    if args.action == "indexnow":
+        from app import indexnow
+        from app.config import get_settings
+
+        site = get_settings().site_url.rstrip("/")
+        with SessionLocal() as s:
+            urls = indexnow.new_job_urls(s, site)
+        if not urls:
+            print("IndexNow: no new job pages")
+            return 0
+        with httpx.Client(timeout=30) as http:
+            print(f"IndexNow: sent {indexnow.submit(http, site, urls):,} new job pages")
+        return 0
+
     if args.action == "status":
         with SessionLocal() as s:
             rows = s.execute(
@@ -814,7 +828,7 @@ def main(argv: list[str] | None = None) -> int:
     p_uscis.set_defaults(func=cmd_uscis)
 
     p_jobs = sub.add_parser("jobs", help="open roles from companies' public ATS job boards")
-    p_jobs.add_argument("action", choices=["fetch", "status", "detect"])
+    p_jobs.add_argument("action", choices=["fetch", "status", "detect", "indexnow"])
     p_jobs.add_argument("--board", help="fetch only this board (its token, e.g. stripe)")
     p_jobs.add_argument("--concurrency", type=int, default=4)
     p_jobs.set_defaults(func=cmd_jobs)

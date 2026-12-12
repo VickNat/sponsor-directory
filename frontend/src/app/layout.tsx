@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Inter, Newsreader } from "next/font/google";
 
+import { ApplyNudge } from "@/components/ApplyNudge";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { SITE_URL } from "@/lib/site";
 
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SiteHeader />
         <main className="flex-1">{children}</main>
         <SiteFooter />
+        <ApplyNudge />
         {CF_BEACON && (
           // Cloudflare Web Analytics: free, cookie-free page views (no consent banner needed).
           <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_BEACON })} />

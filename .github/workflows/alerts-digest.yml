@@ -1,0 +1,52 @@
+# Daily job-alert emails: for each alert due (daily or weekly), one email per person with the roles
+# first seen since their last email. Runs after the 07:00 job refresh so the roles are fresh.
+#
+# Sends through Resend when the repository secrets RESEND_API_KEY and EMAIL_FROM are set
+# (EMAIL_FROM like "Landfall <alerts@landfall.works>"); without them it only prints what it would send.
+# Also needs DATABASE_URL (Neon direct connection string), like the refresh workflows.
+name: Alert emails
+
+on:
+  schedule:
+    - cron: "30 8 * * *" # 08:30 UTC daily
+  workflow_dispatch:
+
+concurrency:
+  group: neon-writes
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+      SITE_URL: https://landfall.works
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0 (no floating major tag exists)
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          working-directory: backend
+
+      - name: Install
+        run: uv sync --frozen --no-dev
+
+      - name: Apply migrations
+        run: uv run --no-sync alembic upgrade head
+
+      - name: Send alert emails (or a dry run without the Resend secrets)
+        run: |
+          if [ -n "$RESEND_API_KEY" ] && [ -n "$EMAIL_FROM" ]; then
+            uv run --no-sync python -m app.cli alerts digest --send
+          else
+            echo "::notice::RESEND_API_KEY / EMAIL_FROM not set: dry run only."
+            uv run --no-sync python -m app.cli alerts digest
+          fi
