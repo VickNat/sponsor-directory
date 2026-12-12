@@ -73,9 +73,9 @@ export default function TermsPage() {
           title: "Payments",
           body: (
             <p>
-              Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our
-              orders. Paddle provides all customer service inquiries and handles returns. Your purchase is also covered by{" "}
-              <a href="https://www.paddle.com/legal/checkout-buyer-terms" target="_blank" rel="noopener">Paddle’s buyer terms</a>.
+              Our order process is conducted by our online reseller <a href="https://dodopayments.com" target="_blank" rel="noopener">Dodo Payments</a>, the Merchant of Record for all
+              our orders. Dodo Payments processes the payment, handles tax, and issues refunds. Your purchase is also covered by Dodo
+              Payments’ own terms, shown at checkout.
             </p>
           ),
         },

@@ -51,10 +51,9 @@ export default function PrivacyPage() {
           title: "Payments",
           body: (
             <p>
-              Pro passes are sold by our reseller Paddle (Paddle.com), the Merchant of Record for our orders. Paddle collects your
-              payment details, name, email and country under{" "}
-              <a href="https://www.paddle.com/legal/privacy" target="_blank" rel="noopener">its own privacy policy</a>. We receive
-              confirmation of what you bought, your email and your country. We never see your card details.
+              Pro passes are sold by our reseller <a href="https://dodopayments.com" target="_blank" rel="noopener">Dodo Payments</a>, the Merchant of Record for our orders. Dodo
+              Payments collects your payment details, name, email and country under its own privacy policy. We receive confirmation
+              of what you bought, your email and your country. We never see your card details.
             </p>
           ),
         },
@@ -66,7 +65,7 @@ export default function PrivacyPage() {
               <li>Neon: stores accounts and saved items in its database.</li>
               <li>Google: sign-in, if you choose “Continue with Google”.</li>
               <li>Resend: sends sign-in links and alert emails.</li>
-              <li>Paddle: payments for Pro.</li>
+              <li>Dodo Payments: payments for Pro.</li>
             </ul>
           ),
         },

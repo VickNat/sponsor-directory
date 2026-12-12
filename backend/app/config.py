@@ -67,6 +67,13 @@ class Settings(BaseSettings):
     # CSV export rows for personal API keys and free accounts (Pro gets the full 10,000; P6).
     csv_free_rows: int = 500
 
+    # Payments (Dodo Payments, merchant of record). Unset: Pro can't be bought (only granted by hand).
+    dodo_env: str = "test"  # test | live: which Dodo host and keys
+    dodo_api_key: str | None = None  # dodo_test_... / dodo_live_...
+    dodo_webhook_secret: str | None = None  # from Dodo: Developer -> Webhooks
+    dodo_product_month: str | None = None  # product id of the 1-month pass
+    dodo_product_quarter: str | None = None  # product id of the 3-month pass
+
     # Alert emails (`cli alerts digest`). Links in emails point at the site. Sending needs a Resend
     # API key and a verified sender on our own domain; without them the digest is a dry run.
     site_url: str = "https://landfall.works"

@@ -39,6 +39,9 @@
   Usage:
     uv run python -m app.cli stats              # accounts, weekly retention, what people use
 
+  Payments (Dodo):
+    uv run python -m app.cli billing sync-prices   # country prices on both passes = the pricing page
+
   Production:
     uv run python -m app.cli sync --dry-run     # copy review decisions + USCIS data to
     uv run python -m app.cli sync               #   SYNC_TARGET_URL (backend/.env); its next map
@@ -639,6 +642,20 @@ def cmd_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_billing(args: argparse.Namespace) -> int:
+    from app import billing
+    from app.config import get_settings
+
+    settings = get_settings()
+    if not (settings.dodo_api_key and billing.product_ids(settings)):
+        print("Set DODO_API_KEY and DODO_PRODUCT_MONTH / DODO_PRODUCT_QUARTER first.")
+        return 2
+    with billing.client(settings) as http:
+        for line in billing.sync_prices(http, settings, dry_run=args.dry_run):
+            print(line)
+    return 0
+
+
 def cmd_links(args: argparse.Namespace) -> int:
     from app.config import get_settings
     from app.entities import links
@@ -819,6 +836,11 @@ def main(argv: list[str] | None = None) -> int:
     p_plans.set_defaults(func=cmd_plans)
 
     sub.add_parser("stats", help="accounts, retention and feature use").set_defaults(func=cmd_stats)
+
+    p_billing = sub.add_parser("billing", help="Dodo Payments: set each pass's country prices")
+    p_billing.add_argument("action", choices=["sync-prices"])
+    p_billing.add_argument("--dry-run", action="store_true")
+    p_billing.set_defaults(func=cmd_billing)
 
     p_links = sub.add_parser("links", help="company websites (Wikidata) and curated link checks")
     p_links.add_argument("action", choices=["websites", "check"])

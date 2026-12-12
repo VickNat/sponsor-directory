@@ -25,12 +25,12 @@ export default function RefundsPage() {
           body: (
             <>
               <p>
-                Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you bought with, or use the link in
-                your Paddle receipt, or contact Paddle at <a href="https://paddle.net" target="_blank" rel="noopener">paddle.net</a>.
+                Email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you bought with, or reply to your
+                Dodo Payments receipt.
               </p>
               <p>
-                Our order process is conducted by our online reseller Paddle.com, the Merchant of Record for all our orders, so Paddle
-                issues the refund to your original payment method. Your bank may take a few days to show it.
+                Our order process is conducted by our online reseller <a href="https://dodopayments.com" target="_blank" rel="noopener">Dodo Payments</a>, the Merchant of Record for all
+                our orders, so Dodo Payments issues the refund to your original payment method. Your bank may take a few days to show it.
               </p>
             </>
           ),

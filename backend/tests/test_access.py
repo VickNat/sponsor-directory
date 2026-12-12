@@ -111,3 +111,21 @@ def test_pro_keys_get_more(gated, session_factory):
         assert check_key(s, Settings(api_key_per_minute=100), key).limit == 10_000
     r = gated.get("/companies.csv", params={"scope": "all", "limit": 100}, headers={"X-API-Key": key})
     assert r.headers["x-truncated"] == "false"  # Pro: past the free 2-row cap
+
+
+def test_api_keys_get_no_job_text(gated, session_factory):
+    from app.models import Job, JobBoard
+
+    with session_factory() as s:
+        c = s.query(CanonicalCompany).first()
+        b = JobBoard(company_id=c.id, ats="greenhouse", board="acme")
+        s.add(b)
+        s.flush()
+        j = Job(board_id=b.id, company_id=c.id, external_id="x", title="Engineer", url="https://x", countries="GB",
+                description="The full role text.")
+        s.add(j)
+        s.commit()
+        jid = j.id
+    key = _new_key(gated)
+    assert gated.get(f"/jobs/{jid}", params={"_k": SITE}).json()["description"] == "The full role text."
+    assert gated.get(f"/jobs/{jid}", headers={"X-API-Key": key}).json()["description"] is None

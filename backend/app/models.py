@@ -732,3 +732,22 @@ class ProWaitlist(Base):
     country: Mapped[str] = mapped_column(String(2), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
+
+class BillingPayment(Base):
+    """A Pro pass bought through the payment provider: grants `days` once, taken back on refund."""
+
+    __tablename__ = "billing_payments"
+
+    payment_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(16), default="dodo", server_default="dodo")
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("auth_user.id", ondelete="SET NULL"))
+    product_id: Mapped[str] = mapped_column(String(64))
+    days: Mapped[int] = mapped_column(Integer)
+    amount: Mapped[int | None] = mapped_column(Integer)
+    currency: Mapped[str | None] = mapped_column(String(3))
+    status: Mapped[str] = mapped_column(String(12), default="paid", server_default="paid")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+    __table_args__ = (Index("ix_billing_payments_user", "user_id"),)
+

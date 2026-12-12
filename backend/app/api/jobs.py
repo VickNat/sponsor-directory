@@ -13,7 +13,7 @@ import math
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import ColumnElement, and_, func, or_, select
 
 from app.api import schemas
@@ -190,12 +190,15 @@ def careers_elsewhere(
 
 # After /jobs/elsewhere: a path segment that isn't a number must not reach this route.
 @router.get("/jobs/{job_id}", response_model=schemas.JobDetail)
-def get_job(job_id: int, session: SessionDep):
-    """One open role. 404 once it has left the employer's board."""
+def get_job(job_id: int, request: Request, session: SessionDep):
+    """One open role. 404 once it has left the employer's board. The description excerpt is for
+    Landfall's own job pages: personal API keys get the listing details and link, not the text."""
     row = session.execute(
         select(Job, Company).join(Company, Company.id == Job.company_id).where(Job.id == job_id)
     ).first()
     if row is None:
         raise HTTPException(404, "no open role with that id (it may have been filled)")
     j, c = row
-    return schemas.JobDetail(**job_out(j, c).model_dump(), description=j.description, last_seen=j.last_seen)
+    own_site = getattr(request.state, "caller", "open") != "key"
+    return schemas.JobDetail(**job_out(j, c).model_dump(), description=j.description if own_site else None,
+                             last_seen=j.last_seen)

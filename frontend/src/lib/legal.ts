@@ -2,4 +2,4 @@
 export const OPERATOR = "Natanim Ashenafi";
 export const OPERATOR_PLACE = "Addis Ababa, Ethiopia";
 export const CONTACT_EMAIL = "hello@landfall.works";
-export const LEGAL_UPDATED = "5 December 2026";
+export const LEGAL_UPDATED = "12 December 2026";

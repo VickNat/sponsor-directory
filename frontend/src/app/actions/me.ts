@@ -74,3 +74,10 @@ export async function revokeApiKey(keyId: number) {
 export async function setWaitlist(on: boolean, country = "") {
   return run((v) => userApi<undefined>(v, on ? "POST" : "DELETE", "/me/plan/waitlist", on ? { country } : undefined));
 }
+
+/** A Dodo checkout for a Pro pass; the button sends the buyer to the returned url. */
+export async function startCheckout(pass: "month" | "quarter") {
+  const { headers } = await import("next/headers");
+  const country = (await headers()).get("x-vercel-ip-country") ?? "";
+  return run((v) => userApi<{ url: string }>(v, "POST", "/me/billing/checkout", { pass, country }));
+}

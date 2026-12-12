@@ -37,7 +37,8 @@ PUBLIC_PATHS = frozenset({
     "/sitemap/companies", "/sitemap/jobs", "/jobs", "/jobs/elsewhere",
 })
 PUBLIC_PREFIXES = ("/companies/", "/jobs/")  # /companies/{id}, /companies/{id}/trend, /jobs/{id}
-OPEN_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"})
+# Open to anyone: the docs, and Dodo's webhook (it proves itself with a signature instead).
+OPEN_PATHS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json", "/billing/dodo"})
 
 KEY_PREFIX = "lf_"
 MAX_KEYS = 3

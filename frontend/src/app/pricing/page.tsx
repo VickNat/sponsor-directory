@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { BuyButton } from "@/components/BuyButton";
 import { WaitlistButton } from "@/components/WaitlistButton";
 import { authConfigured } from "@/lib/auth-config";
 import { countryName, formatNumber } from "@/lib/format";
@@ -25,7 +26,12 @@ const ROWS: { label: string; free: string; pro: string }[] = [
   { label: "API requests per key", free: `${formatNumber(FREE.api_per_day)} a day`, pro: `${formatNumber(PRO.api_per_day)} a day` },
 ];
 
-export default function PricingPage() {
+// Pro can be bought once Dodo is set up (backend DODO_* settings); until then, the waitlist.
+const BILLING = process.env.NEXT_PUBLIC_BILLING === "1";
+
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default function PricingPage({ searchParams }: Props) {
   return (
     <article className="mx-auto max-w-[980px] px-4 pb-16 pt-14 sm:px-6 sm:pt-20">
       <p className="eyebrow text-accent">Pricing</p>
@@ -36,7 +42,7 @@ export default function PricingPage() {
         Every job and sponsor is free to see. Pro is a pass for when you’re applying hard: more alerts, daily emails, no partner links.
       </p>
       <Suspense fallback={<div className="mt-10 h-96 animate-pulse rounded-2xl bg-subtle" aria-hidden="true" />}>
-        <Plans />
+        <Plans searchParams={searchParams} />
       </Suspense>
 
       <section aria-labelledby="compare-h" className="mt-16">
@@ -71,7 +77,7 @@ export default function PricingPage() {
             ["Why do prices depend on where I am?", "So Pro costs about the same share of a salary everywhere. We use the country you’re browsing from, not the one you want to work in."],
             ["Does Pro mean a company will sponsor me?", "No. Nobody can promise that. Pro helps you find and follow the right roles faster; the employer decides on sponsorship."],
             ["Will Free stay free?", "Yes. Searching every job and sponsor, saving roles and tracking applications stay free."],
-            ["Can I get a refund?", "Yes. Ask within 14 days of buying a pass for a full refund, for any reason. Payments and refunds are handled by our reseller Paddle."],
+            ["Can I get a refund?", "Yes. Ask within 14 days of buying a pass for a full refund, for any reason. Payments and refunds are handled by our reseller Dodo Payments."],
           ].map(([q, a]) => (
             <div key={q}>
               <dt className="font-semibold">{q}</dt>
@@ -84,12 +90,20 @@ export default function PricingPage() {
   );
 }
 
-async function Plans() {
+async function Plans({ searchParams }: Props) {
+  const justPaid = (await searchParams).checkout === "done";
   const country = (await headers()).get("x-vercel-ip-country") ?? "";
   const tier = tierFor(country);
   const plan = authConfigured ? await currentPlan() : null;
   const pro = plan?.plan === "pro";
   return (
+    <>
+    {justPaid && (
+      <p role="status" className="mt-10 rounded-2xl border border-accent/40 bg-accent-soft px-5 py-4 text-[15px]">
+        <strong className="text-accent">Thank you!</strong>{" "}
+        {pro ? "Your Pro pass is active." : "Your payment went through. Pro switches on within a minute; refresh this page if it hasn’t yet."}
+      </p>
+    )}
     <div className="mt-10 grid gap-4 md:grid-cols-[1fr_1.4fr]">
       <section aria-labelledby="free-h" className="flex flex-col rounded-2xl border border-border bg-surface p-7">
         <h2 id="free-h" className="eyebrow text-muted">Free</h2>
@@ -108,7 +122,7 @@ async function Plans() {
       <section aria-labelledby="pro-h" className="flex flex-col rounded-2xl border-2 border-accent bg-surface p-7">
         <div className="flex items-baseline justify-between gap-3">
           <h2 id="pro-h" className="eyebrow text-accent">Pro pass</h2>
-          <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">Coming soon</span>
+          {!BILLING && <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">Coming soon</span>}
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {PASSES.map((p) => (
@@ -116,6 +130,9 @@ async function Plans() {
               <p className="text-sm font-semibold">{p.label}</p>
               <p className="mt-1 font-serif text-4xl">${p.price[tier]}</p>
               <p className="mt-1 text-xs text-muted">{p.note ?? "One payment, no renewal"}</p>
+              {BILLING && authConfigured && (
+                <BuyButton pass={p.key} signedIn={Boolean(plan)} label={pro ? `Add ${p.label}` : `Buy ${p.label}`} />
+              )}
             </div>
           ))}
         </div>
@@ -134,6 +151,8 @@ async function Plans() {
             <p className="rounded-[10px] bg-accent-soft px-4 py-3 text-center text-sm font-semibold text-accent">
               You have Pro{plan?.period_end ? ` until ${new Date(plan.period_end).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}` : ""}.
             </p>
+          ) : BILLING ? (
+            <p className="text-center text-xs text-muted">Secure checkout by Dodo Payments. Full refund within 14 days.</p>
           ) : authConfigured ? (
             <WaitlistButton onList={plan?.on_waitlist ?? false} signedIn={Boolean(plan)} country={country} />
           ) : (
@@ -142,6 +161,7 @@ async function Plans() {
         </div>
       </section>
     </div>
+    </>
   );
 }
 
